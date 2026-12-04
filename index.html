@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Laborwelt – Experimentierkompetenz Physik</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<canvas id="gl"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div id="lvlinfo"></div>
+    <div id="tbtns">
+      <button class="btn purple" id="bBook">Forscherbuch</button>
+      <button class="btn" id="bMenu">Menü</button>
+    </div>
+  </div>
+  <div id="compass"><div id="arrow">▲</div><div id="ctext"></div></div>
+  <div id="hotbar"></div>
+  <div id="joy"><div id="joyKnob"></div></div>
+  <div id="joyHint">Links wischen: laufen · Rechts wischen: umschauen</div>
+  <button class="btn green hidden" id="bAct"></button>
+  <button class="btn" id="bJump" aria-label="Springen">⤒</button>
+  <div id="toast"></div>
+</div>
+
+<div id="screen-start" class="screen">
+  <div class="px">
+    <h1 class="logo">LABORWELT</h1>
+    <p class="sub">Experimentierkompetenz Physik · Level 6 bis 12</p>
+    <label for="inName">Dein Vor- und Nachname</label>
+    <input type="text" id="inName" autocomplete="off" placeholder="z. B. Mia Schulz">
+    <label for="inCodes">Deine Level-Codes (falls du schon welche hast)</label>
+    <input type="text" id="inCodes" autocomplete="off" autocapitalize="characters" placeholder="z. B. L6-ABCD L7-EFGH">
+    <p class="small">Der Code gilt nur zusammen mit deinem Namen. Schreib den Namen immer gleich.</p>
+    <div class="row">
+      <button class="btn green" id="bStart">Los geht’s</button>
+      <span id="startMsg" class="small"></span>
+    </div>
+    <div class="row"><button class="link" id="bTeacher">Für Lehrkräfte: Code prüfen</button></div>
+    <div id="teacherBox" class="hidden">
+      <label>Name der Schülerin / des Schülers</label><input type="text" id="tName" autocomplete="off">
+      <label>Code</label><input type="text" id="tCode" autocomplete="off" autocapitalize="characters">
+      <div class="row"><button class="btn blue" id="bCheck">Prüfen</button><span id="tMsg" style="font-weight:700"></span></div>
+    </div>
+  </div>
+</div>
+
+<div id="screen-levels" class="screen hidden">
+  <div class="px" style="width:min(820px,96vw)">
+    <h1 class="logo" style="font-size:34px">LEVELAUSWAHL</h1>
+    <p class="sub" id="lvHello"></p>
+    <div class="lvlgrid" id="lvGrid"></div>
+    <div id="lvCodes" class="small" style="margin-top:14px"></div>
+    <div class="row"><button class="btn" id="bLogout">Abmelden</button><button class="btn purple" id="bBook2">Forscherbuch</button></div>
+  </div>
+</div>
+
+<div id="modal" class="modal hidden"><div class="card px" id="modalCard"></div></div>
+
+<div id="bookModal" class="modal hidden">
+  <div class="book px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <h2 style="margin:0">Forscherbuch</h2><button class="btn" id="bBookClose">Schließen</button>
+    </div>
+    <div class="bookbody"><div class="toc" id="toc"></div><div class="page" id="page"></div></div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body></html>
