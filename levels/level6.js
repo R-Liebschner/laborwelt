@@ -18,18 +18,18 @@ LEVELS.push(
   tasks: [
     { title: "Die drei Schritte", part: { name: "Werkbank", tile: "bench" }, variants: [
       { type: "order", q: "Bringe die Arbeitsschritte eines Experiments in die richtige Reihenfolge (M4).",
-        items: ["Vermutung lesen und Material bereitlegen", "Aufbau nach der Skizze aufbauen und abnehmen lassen", "Messen und Messwerte in die Tabelle eintragen", "Diagramm zeichnen", "Ergebnis mit der Vermutung vergleichen"],
+        items: ["Hypothese erstellen und Material bereitlegen", "Aufbau nach der Skizze aufbauen und abnehmen lassen", "Messen und Messwerte in die Tabelle eintragen", "Diagramm zeichnen", "Ergebnis mit der Hypothese vergleichen"],
         hint: "Erst vorbereiten, dann durchführen, dann auswerten.",
         explain: "Vorbereitung – Durchführung – Auswertung: Diese Reihenfolge gilt für jedes Experiment." },
-      { type: "mc", q: "Zu welchem Schritt eines Experiments gehört es, das Ergebnis mit der Vermutung zu vergleichen?",
+      { type: "mc", q: "Zu welchem Schritt eines Experiments gehört es, das Ergebnis mit der Hypothese zu vergleichen?",
         options: ["Auswertung", "Vorbereitung", "Durchführung", "Aufbau"], correct: 0,
         hint: "Vergleichen kannst du erst, wenn du Ergebnisse hast.",
-        explain: "Der Vergleich mit der Vermutung gehört zur Auswertung – nach dem Messen." },
+        explain: "Der Vergleich mit der Hypothese gehört zur Auswertung – nach dem Messen." },
       { type: "match", q: "Ordne jede Tätigkeit dem passenden Schritt zu (M4).",
         categories: ["Vorbereitung", "Durchführung", "Auswertung"],
-        items: ["Vermutung lesen", "Material bereitlegen", "Messwerte in die Tabelle eintragen", "Diagramm zeichnen", "Ergebnissatz formulieren"],
+        items: ["Hypothese erstellen", "Material bereitlegen", "Messwerte in die Tabelle eintragen", "Diagramm zeichnen", "Ergebnissatz formulieren"],
         answers: [0, 0, 1, 2, 2], hint: "Was machst du vor, während und nach dem Messen?",
-        explain: "Vorbereitung: Vermutung, Material. Durchführung: Messen und Eintragen. Auswertung: Diagramm und Ergebnis." }
+        explain: "Vorbereitung: Hypothese erstellen, Material bereitlegen. Durchführung: Messen und Eintragen. Auswertung: Diagramm und Ergebnis." }
     ] },
     { title: "Messgeräte ablesen", part: { name: "Thermometer", tile: "gauge" }, variants: [
       { type: "mc", q: "Wie liest du ein Flüssigkeitsthermometer richtig ab?",
@@ -140,13 +140,13 @@ LEVELS.push(
           options: ["Bei 0 °C – dann schmilzt das Eis.", "Bei −15 °C", "Bei 19 °C", "Die Temperatur steigt immer gleichmäßig."],
           correct: 0, hint: "Wo verläuft der Graph waagerecht?", explain: "Beim Schmelzen bleibt die Temperatur bei 0 °C, bis alles Eis geschmolzen ist." }
       ] },
-      { title: "Vermutung prüfen", variants: [
-        { type: "mc", q: "Deine Vermutung war: „Je länger der Trank kocht, desto heißer wird er.“ Welcher Satz vergleicht richtig?",
-          options: ["Die Vermutung stimmt nur zum Teil: Ab dem Sieden bleibt die Temperatur gleich.", "Die Vermutung stimmt vollständig.", "Die Vermutung ist egal, Hauptsache der Trank ist fertig.", "Die Vermutung ist falsch, weil die Temperatur sinkt."],
-          correct: 0, hint: "Vergleiche die Vermutung mit dem Diagramm.", explain: "Bis zum Sieden stimmt die Vermutung, danach nicht mehr." },
-        { type: "mc", q: "Deine Vermutung war: „Wenn der Trank kocht, wird er leichter.“ Du misst vorher 200 g und nach 10 Minuten Kochen 185 g. Welcher Satz vergleicht richtig?",
-          options: ["Die Vermutung stimmt: Die Masse hat um 15 g abgenommen, weil Wasser verdampft ist.", "Die Vermutung ist falsch, weil 185 g eine große Zahl ist.", "Man kann die Vermutung nicht prüfen.", "Die Vermutung stimmt nicht, weil der Trank heiß ist."],
-          correct: 0, hint: "Vergleiche die beiden Messwerte mit der Vermutung.", explain: "Die Messwerte bestätigen die Vermutung: Beim Kochen verdampft Wasser." }
+      { title: "Hypothese prüfen", variants: [
+        { type: "mc", q: "Deine Hypothese war: „Je länger der Trank kocht, desto heißer wird er.“ Welcher Satz vergleicht richtig?",
+          options: ["Die Hypothese stimmt nur zum Teil: Ab dem Sieden bleibt die Temperatur gleich.", "Die Hypothese stimmt vollständig.", "Die Hypothese ist egal, Hauptsache der Trank ist fertig.", "Die Hypothese ist falsch, weil die Temperatur sinkt."],
+          correct: 0, hint: "Vergleiche die Hypothese mit dem Diagramm.", explain: "Bis zum Sieden stimmt die Hypothese, danach nicht mehr." },
+        { type: "mc", q: "Deine Hypothese war: „Wenn der Trank kocht, wird er leichter.“ Du misst vorher 200 g und nach 10 Minuten Kochen 185 g. Welcher Satz vergleicht richtig?",
+          options: ["Die Hypothese stimmt: Die Masse hat um 15 g abgenommen, weil Wasser verdampft ist.", "Die Hypothese ist falsch, weil 185 g eine große Zahl ist.", "Man kann die Hypothese nicht prüfen.", "Die Hypothese stimmt nicht, weil der Trank heiß ist."],
+          correct: 0, hint: "Vergleiche die beiden Messwerte mit der Hypothese.", explain: "Die Messwerte bestätigen die Hypothese: Beim Kochen verdampft Wasser." }
       ] }
     ]
   }
