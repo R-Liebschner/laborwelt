@@ -1,0 +1,437 @@
+"use strict";
+// ======================================================================
+//  Spiel-Logik
+// ======================================================================
+const REACH = 7; // so nah muss man zum Antippen an Blöcken sein (in Blöcken)
+function labReady(){ return G.collected.length === G.level.tasks.length && G.inv.length === 0; }
+function inLab(x, z){ return Math.abs(x - CX) <= LAB_R && Math.abs(z - CZ) <= LAB_R; }
+
+function startLevel(lv){
+  const level = LEVELS.find(l => l.id === lv);
+  G = { level, stations: [], parts: [], paused: true, mistakes: 0, used: {}, curTask: null, collected: [], inv: [], placed: [], sel: null, selObj: null,
+        potion: false, potionUsed: false, enemy: null, throwFx: null, time: 0 };
+  setupBlockDefs();
+  const w = genWorld(level); Object.assign(G, w);
+  uploadAtlas(buildAtlas(level.theme, level.potion.color, level.enemy.color));
+  buildWorldMesh(); resetPlayer();
+  G.enemy = { x: CX + 0.5, y: LH + 9, z: CZ - 19, gone: false, dying: 0, active: false };
+  $("screen-levels").classList.add("hidden"); $("screen-start").classList.add("hidden"); $("hud").classList.remove("hidden");
+  $("joyHint").classList.remove("hidden"); hideObjBar();
+  updateHUD(); buildHotbar();
+  showModal(`<span class="tag">${esc(level.klasse)}</span><h2>Level ${level.id}: ${esc(level.title)}</h2>
+    <p class="q" style="font-weight:400">${esc(level.intro)}</p>
+    <p class="small"><b>So geht’s:</b> Tippe einen Aufgabenblock an, wenn du nah genug dran bist. Neue Laborteile landen unten in deiner Leiste: Tippe ein Teil an und dann auf einen freien Platz in deinem Labor. Aufgestellte Geräte kannst du antippen, um sie zu drehen oder wieder aufzuheben. Erst wenn alles aufgestellt ist, kannst du brauen.</p>
+    <p class="small"><b>Steuerung:</b> Links tippen und ziehen = laufen. Rechts wischen = umschauen. ⤒ = springen. Der gelbe Pfeil oben zeigt dir den Weg. Am Computer: WASD, Maus ziehen, klicken, Leertaste.</p>
+    <div class="actions"><button class="btn purple" onclick="openBook('K')">Kompetenzen ansehen</button><button class="btn green" onclick="closeModal()">Los geht’s!</button></div>`);
+}
+function updateHUD(){
+  const n = G.level.tasks.length, got = G.collected.length;
+  let goal;
+  if (got < n) goal = `Laborteile: <b>${got}/${n}</b>` + (G.placed.length ? ` · aufgestellt: ${G.placed.length}` : "");
+  else if (G.inv.length) goal = `<b>Richte dein Labor ein:</b> noch ${G.inv.length} Teil${G.inv.length > 1 ? "e" : ""} aufstellen`;
+  else if (!G.potion && !G.potionUsed) goal = "<b>Labor komplett!</b> Braue den Trank am Braukessel.";
+  else if (G.potion) goal = `Wirf den <b>${esc(G.level.potion.name)}</b> auf den ${esc(G.level.enemy.name)}!`;
+  else goal = "<b>Level geschafft!</b>";
+  $("lvlinfo").innerHTML = `Level ${G.level.id} · ${esc(G.level.title)}<br>${goal}`;
+}
+function buildHotbar(){
+  const hb = $("hotbar"); hb.innerHTML = "";
+  const url = atlasCanvas.toDataURL(); const size = 44;
+  const icon = (el, tile) => { el.style.backgroundImage = `url(${url})`; el.style.backgroundSize = `${AT * size}px ${AT * size}px`; el.style.backgroundPosition = `-${(tile % AT) * size}px -${Math.floor(tile / AT) * size}px`; };
+  G.level.tasks.forEach((tk, i) => {
+    const s = document.createElement("button"); s.className = "slot"; s.title = tk.part.name; s.setAttribute("aria-label", tk.part.name);
+    if (!G.collected.includes(i)) { s.classList.add("empty"); s.disabled = true; }
+    else {
+      icon(s, T[tk.part.tile]);
+      if (G.placed.some(o => o.task === i)) { s.classList.add("placed"); s.onclick = () => toast(`${esc(tk.part.name)} steht schon in deinem Labor.`); }
+      else { s.classList.add("ready"); if (G.sel === i) s.classList.add("sel"); s.onclick = () => selectItem(i); }
+    }
+    hb.appendChild(s);
+  });
+  const s = document.createElement("button"); s.className = "slot potion"; s.title = G.level.potion.name; s.disabled = true;
+  if (G.potion) icon(s, T.potion); else s.classList.add("empty");
+  hb.appendChild(s);
+}
+function selectItem(i){
+  if (G.paused) return;
+  hideObjBar();
+  G.sel = G.sel === i ? null : i; buildHotbar();
+  if (G.sel !== null) toast(`${esc(G.level.tasks[i].part.name)} ausgewählt.<br>Tippe auf einen freien Platz in deinem Labor.`, 3000);
+}
+let toastTimer;
+function toast(msg, ms = 2600){ const el = $("toast"); el.innerHTML = msg; el.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), ms); }
+function burst(x, y, z, color, n = 28){
+  const c = tint(color);
+  for (let i = 0; i < n; i++) G.parts.push({ x, y, z, vx: (Math.random() - 0.5) * 6, vy: Math.random() * 6 + 2, vz: (Math.random() - 0.5) * 6, s: 0.12 + Math.random() * 0.15, r: Math.random() * 6, life: 1 + Math.random() * 0.6, c });
+}
+
+// --- Labor einrichten ---
+function placeAt(x, z){
+  const i = G.sel, p = G.p;
+  if (!inLab(x, z)) { toast("Stell das Gerät in dein Labor (die weiße Fläche)."); return; }
+  if (getB(x, LH + 1, z) !== B.AIR || getB(x, LH + 2, z) !== B.AIR) { toast("Dieser Platz ist schon belegt."); return; }
+  if (Math.floor(p.x) === x && Math.floor(p.z) === z) { toast("Dort stehst du gerade selbst."); return; }
+  const rot = ((Math.round((Math.atan2(p.x - (x + 0.5), p.z - (z + 0.5))) / (Math.PI / 2)) % 4) + 4) % 4; // Vorderseite zur Spielfigur
+  G.placed.push({ task: i, x, z, rot });
+  setB(x, LH + 1, z, B.PLACED); setB(x, LH + 2, z, B.PLACED);
+  G.inv = G.inv.filter(k => k !== i); G.sel = null;
+  if (labReady()) buildWorldMesh();
+  burst(x + 0.5, LH + 1.5, z + 0.5, "#7b4fd6", 14);
+  buildHotbar(); updateHUD();
+  if (labReady()) toast("Dein Labor ist eingerichtet!<br>Geh zum Braukessel und braue den Trank.", 3500);
+}
+function showObjBar(o){
+  G.sel = null; G.selObj = o; buildHotbar();
+  $("objName").textContent = G.level.tasks[o.task].part.name;
+  $("objBar").classList.remove("hidden");
+}
+function hideObjBar(){ if (G) G.selObj = null; $("objBar").classList.add("hidden"); }
+function rotateObj(){ const o = G.selObj; if (o) o.rot = (o.rot + 1) % 4; }
+function pickUpObj(){
+  const o = G.selObj; if (!o) return;
+  G.placed = G.placed.filter(q => q !== o);
+  setB(o.x, LH + 1, o.z, B.AIR); setB(o.x, LH + 2, o.z, B.AIR);
+  G.inv.push(o.task); hideObjBar();
+  buildWorldMesh(); buildHotbar(); updateHUD();
+  toast(`${esc(G.level.tasks[o.task].part.name)} ist wieder in deiner Leiste.`);
+}
+
+// --- Antippen in der 3D-Welt ---
+function handleTap(cx, cy){
+  if (!G || G.paused) return;
+  const ray = screenRay(cx, cy); if (!ray) return;
+  const p = G.p, dist = (x, z) => Math.hypot(x - p.x, z - p.z);
+  // Blöcke zwischen Kamera und Spielfigur (z. B. Baumstämme hinter dir) ignorieren
+  const camD = Math.hypot(ray.o[0] - G.p.x, ray.o[1] - (G.p.ry + 1.2), ray.o[2] - G.p.z);
+  const hit = raycast(ray.o, ray.d, 40, Math.max(0, camD - 1.2));
+  // Gegner
+  if (G.potion && G.enemy.active && !G.enemy.dying){
+    const te = raySphere(ray.o, ray.d, [G.enemy.x, G.enemy.y, G.enemy.z], 1.9);
+    if (te !== null && (!hit || te < hit.t)){ if (dist(G.enemy.x, G.enemy.z) < 14) throwPotion(); else toast("Geh näher an den " + esc(G.level.enemy.name) + " heran."); return; }
+  }
+  if (!hit) return;
+  // Gerät aufstellen
+  if (G.sel !== null){
+    if (hit.id === B.PLACED){ toast("Dieser Platz ist schon belegt."); return; }
+    let x = hit.x, z = hit.z;
+    if (!(hit.n[1] === 1 && hit.y === LH)) { x += hit.n[0]; z += hit.n[2]; }
+    placeAt(x, z); return;
+  }
+  if (hit.id === B.PLACED){
+    const o = G.placed.find(q => q.x === hit.x && q.z === hit.z);
+    if (o){ if (dist(o.x + 0.5, o.z + 0.5) <= REACH + 3) showObjBar(o); else toast("Geh näher an dein Labor heran."); }
+    return;
+  }
+  hideObjBar();
+  if (hit.id === B.STATION){
+    const s = G.stations.find(q => q.x === hit.x && q.z === hit.z && q.y === hit.y);
+    if (s && !s.done){ if (dist(s.x + 0.5, s.z + 0.5) <= REACH) openStation(s); else toast(`Geh näher an den Aufgabenblock heran (noch ${Math.round(dist(s.x + 0.5, s.z + 0.5) - REACH + 1)} m).`); }
+    return;
+  }
+  if (hit.id === B.DONE){ toast("Diese Aufgabe hast du schon gelöst."); return; }
+  if (hit.id === B.CAULDRON){ if (dist(CX + 0.5, CZ + 0.5) <= REACH) cauldronAct(); else toast("Geh näher an den Braukessel heran."); return; }
+}
+function cauldronAct(){
+  if (G.potion || G.potionUsed) return;
+  const missing = G.level.tasks.length - G.collected.length;
+  if (missing) toast(`Dir fehlen noch ${missing} Laborteil${missing > 1 ? "e" : ""}.`);
+  else if (G.inv.length) toast(`Richte zuerst dein Labor ein: Stelle noch ${G.inv.length} Teil${G.inv.length > 1 ? "e" : ""} aus deiner Leiste auf.`, 3200);
+  else openBrew();
+}
+
+// --- Interaktion über den grünen Knopf und Wegweiser ---
+function nearest(){
+  const p = G.p; let best = null, bd = 1e9;
+  G.stations.forEach(s => { if (s.done) return; const d = Math.hypot(s.x + 0.5 - p.x, s.z + 0.5 - p.z); if (d < bd){ bd = d; best = { s, d, x: s.x + 0.5, z: s.z + 0.5 }; } });
+  return best;
+}
+function updateInteraction(){
+  const p = G.p, b = $("bAct");
+  let act = null;
+  const st = nearest();
+  if (st && st.d < 3.5 && Math.abs(p.y - st.s.y) < 2.5) act = { label: "Aufgabe lösen", fn: () => openStation(st.s) };
+  const dc = Math.hypot(CX + 0.5 - p.x, CZ + 0.5 - p.z);
+  if (!act && dc < 3 && !G.potionUsed && !G.potion && G.sel === null) act = { label: labReady() ? "Trank brauen" : "Braukessel", fn: cauldronAct };
+  if (!act && G.potion && G.enemy.active){ const de = Math.hypot(G.enemy.x - p.x, G.enemy.z - p.z); if (de < 12) act = { label: "Trank werfen!", fn: throwPotion }; }
+  if (act){ b.textContent = act.label; b.onclick = () => { if (!G.paused) act.fn(); }; b.classList.remove("hidden"); } else b.classList.add("hidden");
+  // Wegweiser
+  let tx, tz, txt;
+  if (st){ tx = st.x; tz = st.z; txt = `Aufgabenblock · ${Math.round(st.d)} m`; }
+  else if (G.inv.length){ tx = CX + 0.5; tz = CZ + 0.5; txt = `Labor einrichten · ${G.inv.length} Teil${G.inv.length > 1 ? "e" : ""}`; }
+  else if (!G.potion && !G.potionUsed){ tx = CX + 0.5; tz = CZ + 0.5; txt = `Braukessel · ${Math.round(dc)} m`; }
+  else if (G.potion){ tx = G.enemy.x; tz = G.enemy.z; txt = `${G.level.enemy.name} · ${Math.round(Math.hypot(tx - p.x, tz - p.z))} m`; }
+  if (tx !== undefined){
+    const ang = Math.atan2(tx - p.x, tz - p.z) - G.cam.yaw;
+    $("arrow").style.transform = `rotate(${-ang * 180 / Math.PI}deg)`; $("ctext").textContent = txt; $("compass").classList.remove("hidden");
+  } else $("compass").classList.add("hidden");
+}
+// --- Fragenpool: zufällige, noch nicht gestellte Variante wählen ---
+function pickVariant(key, item){
+  const vs = item.variants || [item];
+  const used = G.used[key] || (G.used[key] = []);
+  const all = vs.map((_, i) => i);
+  let free = all.filter(i => !used.includes(i));
+  if (!free.length){ // alle schon gestellt: von vorn, aber nicht direkt dieselbe Frage
+    const last = used[used.length - 1]; used.length = 0;
+    free = vs.length > 1 ? all.filter(i => i !== last) : all;
+  }
+  const j = free[Math.floor(Math.random() * free.length)]; used.push(j);
+  return Object.assign({ title: item.title }, vs[j]);
+}
+function openStation(s){
+  const item = G.level.tasks[s.task], tk = Object.assign(pickVariant("s" + s.task, item), { part: item.part });
+  hideObjBar();
+  runTask(tk, `Aufgabe ${s.task + 1} von ${G.level.tasks.length}`, () => {
+    s.done = true; setB(s.x, s.y, s.z, B.DONE);
+    G.collected.push(s.task); G.inv.push(s.task); G.sel = s.task;
+    buildWorldMesh(); buildHotbar(); updateHUD();
+    burst(s.x + 0.5, s.y + 1, s.z + 0.5, "#ffe36a");
+    toast(`Neues Laborteil: ${esc(tk.part.name)}<br>Es ist ausgewählt – tippe auf einen freien Platz in deinem Labor.`, 4000);
+  }, `Belohnung: <b>${esc(tk.part.name)}</b>`, false, () => openStation(s));
+}
+function openBrew(){
+  const fin = G.level.final; let i = 0;
+  showModal(`<span class="tag">Brau-Protokoll</span><h2>${esc(G.level.potion.name)}</h2><p class="q" style="font-weight:400">${esc(fin.intro)}</p>
+    <div class="actions"><button class="btn" onclick="closeModal()">Später</button><button class="btn green" id="bBrewGo">Brauen beginnen</button></div>`);
+  $("bBrewGo").onclick = function next(){
+    if (i >= fin.steps.length){
+      G.potion = true; buildHotbar(); updateHUD(); burst(CX + 0.5, LH + 2, CZ + 0.5, G.level.potion.color, 40);
+      G.enemy.active = true;
+      closeModal(); toast(`Du hast den ${esc(G.level.potion.name)} gebraut!<br>Der ${esc(G.level.enemy.name)} kommt näher … Tippe ihn an!`, 4000);
+      return;
+    }
+    const st = pickVariant("f" + i, fin.steps[i]);
+    runTask(st, `Brau-Schritt ${i + 1} von ${fin.steps.length}`, () => { i++; next(); }, null, true, next);
+  };
+}
+function throwPotion(){
+  if (!G.potion) return;
+  const p = G.p; G.potion = false; buildHotbar();
+  G.throwFx = { x: p.x, y: p.y + 1.6, z: p.z, sx: p.x, sy: p.y + 1.6, sz: p.z, t: 0 };
+  $("bAct").classList.add("hidden");
+}
+function updateFx(dt){
+  G.parts.forEach(q => { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vy -= 12 * dt; q.r += dt * 4; q.life -= dt; });
+  G.parts = G.parts.filter(q => q.life > 0);
+  const e = G.enemy;
+  if (e.active && !e.dying){
+    const tx = CX + 0.5, tz = CZ - 13; const dx = tx - e.x, dz = tz - e.z, dy = (LH + 3) - e.y, l = Math.hypot(dx, dz);
+    if (l > 0.3){ e.x += dx / l * dt * 2.2; e.z += dz / l * dt * 2.2; } e.y += dy * dt * 0.8;
+  }
+  if (G.throwFx){
+    const f = G.throwFx; f.t += dt / 0.9; const k = Math.min(1, f.t);
+    f.x = f.sx + (e.x - f.sx) * k; f.z = f.sz + (e.z - f.sz) * k; f.y = f.sy + (e.y - f.sy) * k + Math.sin(k * Math.PI) * 3;
+    if (k >= 1){ G.throwFx = null; e.dying = 0.001; burst(e.x, e.y, e.z, G.level.potion.color, 60); burst(e.x, e.y, e.z, G.level.enemy.color, 40); }
+  }
+  if (e.dying){ e.dying += dt / 1.6; if (e.dying >= 1 && !e.gone){ e.gone = true; G.potionUsed = true; updateHUD(); setTimeout(levelDone, 900); } }
+}
+function levelDone(){
+  const lv = G.level.id, code = makeCode(Player.name, lv);
+  Player.done[lv] = true; Player.codes[lv] = code;
+  showModal(`<span class="tag">Geschafft!</span><h2>Level ${lv} abgeschlossen</h2>
+    <p class="q" style="font-weight:400">Der ${esc(G.level.enemy.name)} hat sich aufgelöst – dein ${esc(G.level.potion.name)} hat gewirkt!</p>
+    <p>Fehlversuche in diesem Level: <b>${G.mistakes}</b></p>
+    <div class="px" style="background:#fff;text-align:center;padding:14px;margin:10px 0"><div class="small">Dein Level-Code</div><div class="code" style="font-size:34px">${code}</div><div class="small">gilt für: ${esc(Player.name)}</div></div>
+    <p class="small">Schreib dir den Code auf oder mach ein Foto. Damit kannst du auf jedem iPad weiterspielen, und deine Lehrkraft sieht, dass du das Level geschafft hast.</p>
+    <div class="actions"><button class="btn green" onclick="toLevels()">Zur Levelauswahl</button></div>`);
+}
+
+// ======================================================================
+//  Aufgaben-Dialog
+// ======================================================================
+function chartSVG(c){
+  const Wd = 420, Ht = 260, L = 56, Rm = 14, Tp = 14, Bm = 46;
+  const X = v => L + (v - c.x.min) / (c.x.max - c.x.min) * (Wd - L - Rm);
+  const Y = v => Ht - Bm - (v - c.y.min) / (c.y.max - c.y.min) * (Ht - Tp - Bm);
+  let s = `<svg class="chart" viewBox="0 0 ${Wd} ${Ht}" width="${Wd}" height="${Ht}" font-family="system-ui,sans-serif" font-size="12">`;
+  const steps = (a) => { const out = []; for (let v = a.min; v <= a.max + 1e-9; v += a.step) out.push(+v.toFixed(6)); return out; };
+  steps(c.x).forEach(v => { s += `<line x1="${X(v)}" y1="${Tp}" x2="${X(v)}" y2="${Ht - Bm}" stroke="#e3e3e3"/><text x="${X(v)}" y="${Ht - Bm + 16}" text-anchor="middle">${fmt(v)}</text>`; });
+  steps(c.y).forEach(v => { s += `<line x1="${L}" y1="${Y(v)}" x2="${Wd - Rm}" y2="${Y(v)}" stroke="#e3e3e3"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${fmt(v)}</text>`; });
+  s += `<line x1="${L}" y1="${Ht - Bm}" x2="${Wd - Rm}" y2="${Ht - Bm}" stroke="#222" stroke-width="2"/><line x1="${L}" y1="${Tp}" x2="${L}" y2="${Ht - Bm}" stroke="#222" stroke-width="2"/>`;
+  s += `<text x="${(L + Wd - Rm) / 2}" y="${Ht - 8}" text-anchor="middle" font-weight="700">${esc(c.x.label)}</text>`;
+  s += `<text transform="translate(14 ${(Tp + Ht - Bm) / 2}) rotate(-90)" text-anchor="middle" font-weight="700">${esc(c.y.label)}</text>`;
+  (c.lines || []).forEach(l => { s += `<polyline fill="none" stroke="${l.color || "#c0392b"}" stroke-width="2" stroke-dasharray="6 4" points="${l.pts.map(q => X(q[0]) + "," + Y(q[1])).join(" ")}"/>`; });
+  (c.curves || []).forEach(cv => { const f = new Function("x", "return " + cv.f); const pts = []; for (let i = 0; i <= 60; i++){ const x = cv.from + (cv.to - cv.from) * i / 60; const y = f(x); if (y <= c.y.max) pts.push(X(x) + "," + Y(y)); } s += `<polyline fill="none" stroke="#c0392b" stroke-width="2" stroke-dasharray="6 4" points="${pts.join(" ")}"/>`; });
+  c.series.forEach((se, k) => {
+    const col = se.color || "#2b6cb0";
+    if (se.line) s += `<polyline fill="none" stroke="${col}" stroke-width="2" points="${se.pts.map(q => X(q[0]) + "," + Y(q[1])).join(" ")}"/>`;
+    se.pts.forEach(q => s += `<circle cx="${X(q[0])}" cy="${Y(q[1])}" r="4.5" fill="${col}"/>`);
+    if (se.name){ const lx = L + 14 + k * 70; s += `<circle cx="${lx}" cy="${Tp + 10}" r="5" fill="${col}"/><text x="${lx + 9}" y="${Tp + 14}" font-weight="700">${esc(se.name)}</text>`; }
+  });
+  return s + "</svg>";
+}
+function tableHTML(t){ return `<table class="dt"><tr>${t.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr>${t.rows.map(r => `<tr>${r.map((v, i) => i ? `<td>${esc(v)}</td>` : `<th>${esc(v)}</th>`).join("")}</tr>`).join("")}</table>`; }
+
+function runTask(tk, tag, onSuccess, reward, isBrew, onRetry){
+  G.paused = true; G.curTask = tk;
+  const card = $("modalCard");
+  let html = `<span class="tag">${esc(tag)}</span><h2>${esc(tk.title)}</h2><div class="q">${esc(tk.q)}</div>`;
+  if (tk.chart) html += chartSVG(tk.chart);
+  if (tk.table) html += tableHTML(tk.table);
+  html += `<div id="tArea"></div><div id="tFb"></div><div class="actions" id="tAct"></div>`;
+  card.innerHTML = html; $("modal").classList.remove("hidden"); card.scrollTop = 0;
+  const area = $("tArea"), act = $("tAct"), fb = $("tFb");
+  let check = null;
+  const btn = (label, cls, fn) => { const b = document.createElement("button"); b.className = "btn " + cls; b.innerHTML = label; b.onclick = fn; act.appendChild(b); return b; };
+  const success = () => {
+    fb.innerHTML = `<div class="fb ok"><b>Richtig!</b> ${esc(tk.explain)}${reward ? `<br>${reward}` : ""}</div>`;
+    act.innerHTML = ""; area.querySelectorAll("button,input,select").forEach(e => e.disabled = true);
+    btn(isBrew ? "Weiter brauen" : "Weiter", "green", () => { closeModal(); onSuccess(); });
+    fb.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+  const fail = (extra = "") => {
+    // Falsch: kein Laborteil. Lösung zeigen, danach kommt eine NEUE Frage zur selben Kompetenz.
+    G.mistakes++;
+    area.querySelectorAll("button,input,select").forEach(e => e.disabled = true);
+    if (tk.type === "mc") area.querySelectorAll(".opt").forEach(x => { if (+x.dataset.i === tk.correct) x.classList.add("ok"); });
+    if (tk.type === "multi") area.querySelectorAll(".opt").forEach(x => { if (tk.correct.includes(+x.dataset.i)) x.classList.add("ok"); });
+    fb.innerHTML = `<div class="fb bad"><b>Noch nicht ganz${isBrew ? "" : " – dafür gibt es noch kein Laborteil"}.</b> ${extra}<br>Tipp: ${esc(tk.hint)}<br><b>Erklärung:</b> ${esc(tk.explain)}</div>
+      <p class="small">Lies die Erklärung genau. Danach bekommst du eine neue Frage zum gleichen Thema.</p>`;
+    act.innerHTML = "";
+    btn(isBrew ? "Brauen unterbrechen" : "Später", "", () => closeModal());
+    btn("Neue Frage", "blue", () => { closeModal(); if (onRetry) setTimeout(onRetry, 0); }).id = "bNewQ";
+    fb.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+  if (tk.type === "mc"){
+    const order = shuffle(tk.options.map((_, i) => i));
+    area.innerHTML = `<div class="opts">${order.map(i => `<button class="opt" data-i="${i}">${esc(tk.options[i])}</button>`).join("")}</div>`;
+    area.querySelectorAll(".opt").forEach(b => b.onclick = () => {
+      area.querySelectorAll(".opt").forEach(x => x.classList.remove("bad"));
+      if (+b.dataset.i === tk.correct){ b.classList.add("ok"); success(); } else { b.classList.add("bad"); fail(); }
+    });
+  }
+  if (tk.type === "multi"){
+    const order = shuffle(tk.options.map((_, i) => i)); const sel = new Set();
+    area.innerHTML = `<p class="small">Mehrere Antworten können richtig sein.</p><div class="opts">${order.map(i => `<button class="opt" data-i="${i}">☐ ${esc(tk.options[i])}</button>`).join("")}</div>`;
+    area.querySelectorAll(".opt").forEach(b => b.onclick = () => { const i = +b.dataset.i; sel.has(i) ? sel.delete(i) : sel.add(i); b.classList.toggle("sel"); b.innerHTML = (sel.has(i) ? "☑ " : "☐ ") + esc(tk.options[i]); });
+    check = () => { const ok = sel.size === tk.correct.length && tk.correct.every(i => sel.has(i)); ok ? success() : fail(sel.size < tk.correct.length ? "Es fehlt noch etwas oder etwas ist falsch. " : "Mindestens eine Auswahl passt nicht. "); };
+  }
+  if (tk.type === "order"){
+    let pool = shuffle(tk.items.map((_, i) => i)); const chosen = [];
+    while (pool.every((v, i) => v === i) && pool.length > 1) pool = shuffle(pool);
+    const draw = () => {
+      area.innerHTML = `<div class="ordwrap"><div class="ordcol"><h4>Tippe die Schritte der Reihe nach an:</h4>${pool.map(i => `<button class="opt" data-p="${i}">${esc(tk.items[i])}</button>`).join("") || "<p class='small'>Alle eingeordnet.</p>"}</div>
+        <div class="ordcol"><h4>Deine Reihenfolge (antippen zum Zurücklegen):</h4>${chosen.map((i, k) => `<button class="opt sel" data-c="${i}"><span class="num">${k + 1}</span>${esc(tk.items[i])}</button>`).join("")}</div></div>`;
+      area.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { const i = +b.dataset.p; pool = pool.filter(x => x !== i); chosen.push(i); draw(); });
+      area.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { const i = +b.dataset.c; chosen.splice(chosen.indexOf(i), 1); pool.push(i); draw(); });
+    };
+    draw();
+    check = () => { if (pool.length) { fb.innerHTML = `<div class="fb bad">Ordne zuerst alle Schritte ein.</div>`; return; } chosen.every((v, i) => v === i) ? success() : fail(`${chosen.filter((v, i) => v === i).length} von ${chosen.length} stehen an der richtigen Stelle. `); };
+  }
+  if (tk.type === "cloze"){
+    let t = esc(tk.text);
+    tk.gaps.forEach((g, k) => { const o = shuffle(g.map((_, i) => i)); t = t.replace(`{${k}}`, `<select data-g="${k}"><option value="">…</option>${o.map(i => `<option value="${i}">${esc(g[i])}</option>`).join("")}</select>`); });
+    area.innerHTML = `<div class="cloze">${t}</div>`;
+    check = () => { const s = [...area.querySelectorAll("select")]; if (s.some(x => x.value === "")){ fb.innerHTML = `<div class="fb bad">Fülle zuerst alle Lücken aus.</div>`; return; } s.every(x => +x.value === tk.answers[+x.dataset.g]) ? success() : fail(); };
+  }
+  if (tk.type === "num"){
+    area.innerHTML = `<div class="numrow"><input class="inp" id="tNum" inputmode="decimal" autocomplete="off" placeholder="Zahl eingeben"><b>${esc(tk.unit)}</b></div><p class="small">Komma oder Punkt sind beide erlaubt.</p>`;
+    const inp = $("tNum"); inp.addEventListener("keydown", e => { if (e.key === "Enter") check(); });
+    check = () => { const v = parseFloat(inp.value.replace(",", ".").replace(/\s/g, "")); if (isNaN(v)){ fb.innerHTML = `<div class="fb bad">Gib eine Zahl ein.</div>`; return; } Math.abs(v - tk.answer) <= tk.tol + 1e-9 ? success() : fail(); };
+  }
+  if (tk.type === "match"){
+    const order = shuffle(tk.items.map((_, i) => i)); const ch = {};
+    area.innerHTML = order.map(i => `<div class="mrow" data-r="${i}"><div class="mtext">${esc(tk.items[i])}</div>${tk.categories.map((c, k) => `<button class="mbtn" data-i="${i}" data-k="${k}">${esc(c)}</button>`).join("")}</div>`).join("");
+    area.querySelectorAll(".mbtn").forEach(b => b.onclick = () => { const i = +b.dataset.i; ch[i] = +b.dataset.k; area.querySelectorAll(`.mbtn[data-i="${i}"]`).forEach(x => x.classList.toggle("sel", x === b)); area.querySelector(`.mrow[data-r="${i}"]`).classList.remove("bad"); });
+    check = () => {
+      if (Object.keys(ch).length < tk.items.length){ fb.innerHTML = `<div class="fb bad">Ordne zuerst alle Aussagen zu.</div>`; return; }
+      let wrong = 0; tk.items.forEach((_, i) => { const bad = ch[i] !== tk.answers[i]; if (bad) wrong++; area.querySelector(`.mrow[data-r="${i}"]`).classList.toggle("bad", bad); });
+      wrong ? fail(`${wrong} Zuordnung${wrong > 1 ? "en sind" : " ist"} rot markiert. `) : success();
+    };
+  }
+  btn("Abbrechen", "", () => closeModal());
+  if (check) btn("Prüfen", "blue", () => check());
+}
+
+// ======================================================================
+//  Modale Fenster, Forscherbuch, Bildschirme
+// ======================================================================
+function showModal(html){ if (G) G.paused = true; $("modalCard").innerHTML = html; $("modal").classList.remove("hidden"); $("modalCard").scrollTop = 0; }
+function closeModal(){ $("modal").classList.add("hidden"); if (G) G.paused = false; }
+let bookSel = "K";
+function openBook(sel){
+  if (G) G.paused = true;
+  if (sel) bookSel = sel;
+  const lvl = G ? G.level : null;
+  const entries = [];
+  if (lvl) entries.push({ id: "K", title: `Kompetenzen Level ${lvl.id}`, sub: lvl.klasse, html: `<h3>Das lernst du in Level ${lvl.id}</h3><ul>${lvl.kompetenzen.map(k => `<li>${esc(k)}</li>`).join("")}</ul>` });
+  BOOK.forEach(b => entries.push({ id: b.id, title: b.title, sub: `ab Level ${b.level}` + (lvl && b.level === lvl.id ? " · NEU" : ""), html: `<h3>${esc(b.title)}</h3>` + b.html }));
+  entries.push({ id: "ALL", title: "Alle Level im Überblick", sub: "Kompetenzen 6–12", html: LEVELS.map(l => `<h4>Level ${l.id} (${esc(l.klasse)}): ${esc(l.title)}</h4><ul>${l.kompetenzen.map(k => `<li>${esc(k)}</li>`).join("")}</ul>`).join("") });
+  if (!entries.find(e => e.id === bookSel)) bookSel = entries[0].id;
+  $("toc").innerHTML = entries.map(e => `<button data-id="${e.id}" class="${e.id === bookSel ? "sel" : ""}">${esc(e.title)}<small>${esc(e.sub)}</small></button>`).join("");
+  $("page").innerHTML = entries.find(e => e.id === bookSel).html; $("page").scrollTop = 0;
+  $("toc").querySelectorAll("button").forEach(b => b.onclick = () => openBook(b.dataset.id));
+  $("bookModal").classList.remove("hidden");
+}
+function closeBook(){ $("bookModal").classList.add("hidden"); if (G && $("modal").classList.contains("hidden")) G.paused = false; }
+
+const Player = { name: "", done: {}, codes: {}, teacher: false };
+function maxUnlocked(){ if (Player.teacher) return 12; let m = 6; LEVELS.forEach(l => { if (Player.done[l.id]) m = Math.max(m, l.id + 1); }); return Math.min(12, m); }
+function toLevels(){
+  closeModal(); hideObjBar(); $("hud").classList.add("hidden"); G = null;
+  $("screen-start").classList.add("hidden"); $("screen-levels").classList.remove("hidden");
+  $("lvHello").textContent = `Hallo ${Player.name}!` + (Player.teacher ? " (Lehrkraft-Modus: alle Level offen)" : " Wähle ein Level.");
+  const mu = maxUnlocked();
+  $("lvGrid").innerHTML = LEVELS.map(l => {
+    const done = Player.done[l.id], open = l.id <= mu;
+    return `<button class="lvl ${done ? "done" : open ? "open" : "locked"}" data-l="${l.id}" ${open ? "" : "disabled"}><b>Level ${l.id}</b><span>${esc(l.klasse)}</span><span>${esc(l.title)}</span><span>${done ? "✔ geschafft · " + (Player.codes[l.id] || "") : open ? "▶ spielbar" : "🔒 erst Level " + (l.id - 1) + " schaffen"}</span></button>`;
+  }).join("");
+  $("lvGrid").querySelectorAll(".lvl").forEach(b => b.onclick = () => startLevel(+b.dataset.l));
+  const codes = Object.keys(Player.codes).sort((a, b) => a - b).map(k => Player.codes[k]);
+  $("lvCodes").innerHTML = codes.length ? `Deine Codes: <span class="code">${codes.join("  ")}</span> – notiere sie dir!` : "";
+}
+function login(){
+  const name = $("inName").value.trim().replace(/\s+/g, " ");
+  const codes = $("inCodes").value.trim();
+  if (fnv(codes.toUpperCase().replace(/\s/g, "")) === LEHRKRAFT_HASH){ Player.name = name || "Lehrkraft"; Player.teacher = true; Player.done = {}; Player.codes = {}; toLevels(); return; }
+  if (name.length < 3 || !/\s/.test(name)){ $("startMsg").textContent = "Bitte gib deinen Vor- und Nachnamen ein."; return; }
+  const r = parseCodes(name, codes);
+  Player.name = name; Player.teacher = false; Player.done = r.done; Player.codes = {};
+  Object.keys(r.done).forEach(l => Player.codes[l] = makeCode(name, +l));
+  if (r.bad){ $("startMsg").textContent = `${r.bad} Code(s) passen nicht zu diesem Namen. Prüfe die Schreibweise.`; if (!Object.keys(r.done).length) return; }
+  toLevels();
+}
+function menu(){
+  hideObjBar();
+  showModal(`<h2>Menü</h2>
+    <p class="small"><b>Steuerung iPad:</b> links tippen und ziehen = laufen, rechts wischen = umschauen, Blöcke und Geräte antippen, ⤒ = springen.<br><b>Computer:</b> WASD oder Pfeiltasten, Maus ziehen, klicken, Leertaste, E.</p>
+    <p class="small">Achtung: Wenn du das Level verlässt, beginnt es beim nächsten Mal von vorn. Nur geschaffte Level bekommen einen Code.</p>
+    <div class="actions"><button class="btn" onclick="toLevels()">Level verlassen</button><button class="btn green" onclick="closeModal()">Weiterspielen</button></div>`);
+}
+
+// ======================================================================
+//  Hauptschleife & Start
+// ======================================================================
+let last = performance.now();
+function loop(now){
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (G){
+    G.time += dt;
+    if (!G.paused){ updatePlayer(dt); updateInteraction(); }
+    updateFx(dt);
+    render(G.time, dt);
+  }
+  requestAnimationFrame(loop);
+}
+function boot(){
+  if (!gl){ document.body.innerHTML = "<p style='color:#fff;padding:20px'>Dieses Gerät unterstützt kein WebGL. Bitte öffne das Spiel in Safari oder Chrome.</p>"; return; }
+  LEVELS.sort((a, b) => a.id - b.id);
+  initGL(); resize(); window.addEventListener("resize", resize); setupInput();
+  $("bStart").onclick = login;
+  $("inCodes").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
+  $("bTeacher").onclick = () => $("teacherBox").classList.toggle("hidden");
+  $("bCheck").onclick = () => {
+    const n = $("tName").value.trim().replace(/\s+/g, " "), c = $("tCode").value.trim().toUpperCase();
+    const m = c.match(/L?(\d{1,2})-([A-Z0-9]{4})/);
+    if (!m){ $("tMsg").textContent = "Format: L6-ABCD"; return; }
+    const ok = makeCode(n, +m[1]) === "L" + m[1] + "-" + m[2];
+    $("tMsg").innerHTML = ok ? `<span style="color:#2f8a2a">✔ Gültig: Level ${m[1]} geschafft</span>` : `<span style="color:#c0392b">✘ Passt nicht zu diesem Namen</span>`;
+  };
+  $("bLogout").onclick = () => { $("screen-levels").classList.add("hidden"); $("screen-start").classList.remove("hidden"); $("startMsg").textContent = ""; };
+  $("bBook").onclick = () => openBook(); $("bBook2").onclick = () => openBook(); $("bBookClose").onclick = closeBook;
+  $("bMenu").onclick = menu;
+  $("bRot").onclick = rotateObj; $("bPick").onclick = pickUpObj; $("bObjDone").onclick = hideObjBar;
+  requestAnimationFrame(loop);
+}
+window.openBook = openBook; window.closeModal = closeModal; window.toLevels = toLevels;
+boot();
