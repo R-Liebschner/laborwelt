@@ -7,20 +7,40 @@ function labReady(){ return G.collected.length === G.level.tasks.length && G.inv
 function inLab(x, z){ return Math.abs(x - CX) <= LAB_R && Math.abs(z - CZ) <= LAB_R; }
 
 function startLevel(lv){
+  const save = loadSave(lv);
+  if (save && hasProgress(save)){
+    G = null;
+    showModal(`<span class="tag">Gespeicherter Stand</span><h2>Level ${lv}</h2>
+      <p class="q" style="font-weight:400">Auf diesem Gerät ist ein Zwischenstand von <b>${esc(Player.name)}</b> gespeichert: ${save.collected.length} von ${save.n} Laborteilen${save.potionUsed ? ", Level geschafft" : ""}${save.expert ? ", Expertentrank gebraut" : ""}.</p>
+      <div class="actions"><button class="btn" id="bFresh">Neu beginnen</button><button class="btn green" id="bResume">Weiterspielen</button></div>`);
+    $("bResume").onclick = () => buildLevel(lv, save);
+    $("bFresh").onclick = () => { clearSave(lv); buildLevel(lv, null); };
+  } else buildLevel(lv, null);
+}
+function buildLevel(lv, save){
   const level = LEVELS.find(l => l.id === lv);
   G = { level, stations: [], parts: [], paused: true, mistakes: 0, used: {}, curTask: null, collected: [], inv: [], placed: [], sel: null, selObj: null,
-        potion: false, potionUsed: false, enemy: null, throwFx: null, time: 0 };
-  setupBlockDefs();
+        potion: false, potionUsed: false, enemy: null, throwFx: null, time: 0, streak: 0, bonus: 0, expert: false };
+  setupBlockDefs(); BDEF[B.BONUS] = { side: T.marker, top: T.marker, bottom: T.marker };
   const w = genWorld(level); Object.assign(G, w);
+  G.stations.forEach(s => s.kind = "main");
   uploadAtlas(buildAtlas(level.theme, level.potion.color, level.enemy.color));
-  buildWorldMesh(); resetPlayer();
   G.enemy = { x: CX + 0.5, y: LH + 9, z: CZ - 19, gone: false, dying: 0, active: false };
+  if (save) applySave(save);
+  buildWorldMesh(); resetPlayer();
   $("screen-levels").classList.add("hidden"); $("screen-start").classList.add("hidden"); $("hud").classList.remove("hidden");
   $("joyHint").classList.remove("hidden"); hideObjBar();
   updateHUD(); buildHotbar();
+  if (save){
+    showModal(`<span class="tag">${esc(level.klasse)}</span><h2>Willkommen zurück!</h2>
+      <p class="q" style="font-weight:400">Du spielst Level ${level.id} dort weiter, wo du aufgehört hast.</p>
+      <div class="actions"><button class="btn purple" onclick="openBook('K')">Kompetenzen ansehen</button><button class="btn green" onclick="closeModal()">Weiter geht’s!</button></div>`);
+    return;
+  }
   showModal(`<span class="tag">${esc(level.klasse)}</span><h2>Level ${level.id}: ${esc(level.title)}</h2>
     <p class="q" style="font-weight:400">${esc(level.intro)}</p>
     <p class="small"><b>So geht’s:</b> Tippe einen Aufgabenblock an, wenn du nah genug dran bist. Neue Laborteile landen unten in deiner Leiste: Tippe ein Teil an und dann auf einen freien Platz in deinem Labor. Aufgestellte Geräte kannst du antippen, um sie zu drehen oder wieder aufzuheben. Erst wenn alles aufgestellt ist, kannst du brauen.</p>
+    <p class="small"><b>Expertentrank:</b> Beantworte ${STREAK_NEED} Fragen hintereinander richtig – dann erscheint ein goldener Expertenblock mit einer schwereren Aufgabe. Mit ${BONUS_NEED} Expertenzutaten braust du den Expertentrank. Sind alle Aufgabenblöcke gelöst, erscheinen neue Übungsblöcke, damit du weiter eine Serie sammeln kannst.</p>
     <p class="small"><b>Steuerung:</b> Links tippen und ziehen = laufen. Rechts wischen = umschauen. ⤒ = springen. Der gelbe Pfeil oben zeigt dir den Weg. Am Computer: WASD, Maus ziehen, klicken, Leertaste.</p>
     <div class="actions"><button class="btn purple" onclick="openBook('K')">Kompetenzen ansehen</button><button class="btn green" onclick="closeModal()">Los geht’s!</button></div>`);
 }
@@ -32,7 +52,9 @@ function updateHUD(){
   else if (!G.potion && !G.potionUsed) goal = "<b>Labor komplett!</b> Braue den Trank am Braukessel.";
   else if (G.potion) goal = `Wirf den <b>${esc(G.level.potion.name)}</b> auf den ${esc(G.level.enemy.name)}!`;
   else goal = "<b>Level geschafft!</b>";
-  $("lvlinfo").innerHTML = `Level ${G.level.id} · ${esc(G.level.title)}<br>${goal}`;
+  const dots = "●".repeat(Math.min(G.streak, STREAK_NEED)) + "○".repeat(Math.max(0, STREAK_NEED - G.streak));
+  const extra = G.expert ? `<span style="color:#ffd23a;font-weight:800">★ Expertentrank gebraut</span>` : `Serie <span style="color:#ffd23a;font-weight:800">${dots}</span> · Expertenzutaten <span style="color:#ffd23a;font-weight:800">${G.bonus}/${BONUS_NEED}</span>`;
+  $("lvlinfo").innerHTML = `Level ${G.level.id} · ${esc(G.level.title)}<br>${goal}<br>${extra}`;
 }
 function buildHotbar(){
   const hb = $("hotbar"); hb.innerHTML = "";
@@ -79,6 +101,7 @@ function placeAt(x, z){
   burst(x + 0.5, LH + 1.5, z + 0.5, "#7b4fd6", 14);
   buildHotbar(); updateHUD();
   if (labReady()) toast("Dein Labor ist eingerichtet!<br>Geh zum Braukessel und braue den Trank.", 3500);
+  saveGame();
 }
 function showObjBar(o){
   G.sel = null; G.selObj = o; buildHotbar();
@@ -86,7 +109,7 @@ function showObjBar(o){
   $("objBar").classList.remove("hidden");
 }
 function hideObjBar(){ if (G) G.selObj = null; $("objBar").classList.add("hidden"); }
-function rotateObj(){ const o = G.selObj; if (o) o.rot = (o.rot + 1) % 4; }
+function rotateObj(){ const o = G.selObj; if (o){ o.rot = (o.rot + 1) % 4; saveGame(); } }
 function pickUpObj(){
   const o = G.selObj; if (!o) return;
   G.placed = G.placed.filter(q => q !== o);
@@ -94,6 +117,7 @@ function pickUpObj(){
   G.inv.push(o.task); hideObjBar();
   buildWorldMesh(); buildHotbar(); updateHUD();
   toast(`${esc(G.level.tasks[o.task].part.name)} ist wieder in deiner Leiste.`);
+  saveGame();
 }
 
 // --- Antippen in der 3D-Welt ---
@@ -123,20 +147,21 @@ function handleTap(cx, cy){
     return;
   }
   hideObjBar();
-  if (hit.id === B.STATION){
+  if (hit.id === B.STATION || hit.id === B.BONUS){
     const s = G.stations.find(q => q.x === hit.x && q.z === hit.z && q.y === hit.y);
-    if (s && !s.done){ if (dist(s.x + 0.5, s.z + 0.5) <= REACH) openStation(s); else toast(`Geh näher an den Aufgabenblock heran (noch ${Math.round(dist(s.x + 0.5, s.z + 0.5) - REACH + 1)} m).`); }
+    if (s && !s.done){ if (dist(s.x + 0.5, s.z + 0.5) <= REACH) openAny(s); else toast(`Geh näher an den ${s.kind === "bonus" ? "Expertenblock" : "Aufgabenblock"} heran (noch ${Math.round(dist(s.x + 0.5, s.z + 0.5) - REACH + 1)} m).`); }
     return;
   }
   if (hit.id === B.DONE){ toast("Diese Aufgabe hast du schon gelöst."); return; }
   if (hit.id === B.CAULDRON){ if (dist(CX + 0.5, CZ + 0.5) <= REACH) cauldronAct(); else toast("Geh näher an den Braukessel heran."); return; }
 }
 function cauldronAct(){
-  if (G.potion || G.potionUsed) return;
   const missing = G.level.tasks.length - G.collected.length;
   if (missing) toast(`Dir fehlen noch ${missing} Laborteil${missing > 1 ? "e" : ""}.`);
   else if (G.inv.length) toast(`Richte zuerst dein Labor ein: Stelle noch ${G.inv.length} Teil${G.inv.length > 1 ? "e" : ""} aus deiner Leiste auf.`, 3200);
-  else openBrew();
+  else if (!G.potion && !G.potionUsed) openBrew();
+  else if (expertReady()) brewExpert();
+  else if (!G.expert) toast(`Für den Expertentrank brauchst du ${BONUS_NEED} Expertenzutaten (du hast ${G.bonus}).<br>${STREAK_NEED} richtige Antworten in Folge lassen einen goldenen Expertenblock erscheinen.`, 4200);
 }
 
 // --- Interaktion über den grünen Knopf und Wegweiser ---
@@ -146,17 +171,19 @@ function nearest(){
   return best;
 }
 function updateInteraction(){
+  ensureChance();
   const p = G.p, b = $("bAct");
   let act = null;
   const st = nearest();
-  if (st && st.d < 3.5 && Math.abs(p.y - st.s.y) < 2.5) act = { label: "Aufgabe lösen", fn: () => openStation(st.s) };
+  if (st && st.d < 3.5 && Math.abs(p.y - st.s.y) < 2.5) act = { label: st.s.kind === "bonus" ? "Expertenaufgabe" : "Aufgabe lösen", fn: () => openAny(st.s) };
   const dc = Math.hypot(CX + 0.5 - p.x, CZ + 0.5 - p.z);
-  if (!act && dc < 3 && !G.potionUsed && !G.potion && G.sel === null) act = { label: labReady() ? "Trank brauen" : "Braukessel", fn: cauldronAct };
+  if (!act && dc < 3 && G.sel === null && ((!G.potionUsed && !G.potion) || expertReady())) act = { label: expertReady() && (G.potion || G.potionUsed) ? "Expertentrank brauen" : labReady() ? "Trank brauen" : "Braukessel", fn: cauldronAct };
   if (!act && G.potion && G.enemy.active){ const de = Math.hypot(G.enemy.x - p.x, G.enemy.z - p.z); if (de < 12) act = { label: "Trank werfen!", fn: throwPotion }; }
   if (act){ b.textContent = act.label; b.onclick = () => { if (!G.paused) act.fn(); }; b.classList.remove("hidden"); } else b.classList.add("hidden");
   // Wegweiser
   let tx, tz, txt;
-  if (st){ tx = st.x; tz = st.z; txt = `Aufgabenblock · ${Math.round(st.d)} m`; }
+  if (expertReady() && G.potionUsed){ tx = CX + 0.5; tz = CZ + 0.5; txt = `Expertentrank brauen · ${Math.round(dc)} m`; }
+  else if (st){ tx = st.x; tz = st.z; txt = `${st.s.kind === "bonus" ? "★ Expertenblock" : st.s.kind === "practice" ? "Übungsblock" : "Aufgabenblock"} · ${Math.round(st.d)} m`; }
   else if (G.inv.length){ tx = CX + 0.5; tz = CZ + 0.5; txt = `Labor einrichten · ${G.inv.length} Teil${G.inv.length > 1 ? "e" : ""}`; }
   else if (!G.potion && !G.potionUsed){ tx = CX + 0.5; tz = CZ + 0.5; txt = `Braukessel · ${Math.round(dc)} m`; }
   else if (G.potion){ tx = G.enemy.x; tz = G.enemy.z; txt = `${G.level.enemy.name} · ${Math.round(Math.hypot(tx - p.x, tz - p.z))} m`; }
@@ -165,6 +192,110 @@ function updateInteraction(){
     $("arrow").style.transform = `rotate(${-ang * 180 / Math.PI}deg)`; $("ctext").textContent = txt; $("compass").classList.remove("hidden");
   } else $("compass").classList.add("hidden");
 }
+// ======================================================================
+//  Differenzierung: Serie, Übungsblöcke, Expertenblöcke, Expertentrank
+// ======================================================================
+B.BONUS = 14;
+const STREAK_NEED = 3, BONUS_NEED = 2, EXPERT_COLOR = "#ffc531";
+function expertReady(){ return !G.expert && G.bonus >= BONUS_NEED && labReady(); }
+function canEarnBonus(){ return !G.expert && G.bonus + G.stations.filter(s => s.kind === "bonus" && !s.done).length < BONUS_NEED; }
+function streakHit(ok){
+  if (!ok){ G.streak = 0; updateHUD(); return ""; }
+  G.streak = Math.min(STREAK_NEED, G.streak + 1);
+  let msg = "";
+  if (G.streak >= STREAK_NEED && canEarnBonus() && !G.stations.some(s => s.kind === "bonus" && !s.done) && spawnExtra("bonus")){
+    G.streak = 0;
+    msg = `<br>⭐ <b>${STREAK_NEED} richtige in Folge!</b> Auf der Insel ist ein goldener Expertenblock erschienen. Der Pfeil oben zeigt dir den Weg.`;
+  }
+  updateHUD(); return msg;
+}
+function ensureChance(){ // Sind alle Blöcke gelöst, erscheint ein neuer Übungsblock – so kann jede/r noch eine Serie schaffen
+  if (!canEarnBonus() || G.stations.some(s => !s.done)) return;
+  if (spawnExtra("practice")) toast(`Ein neuer Übungsblock ist erschienen.<br>${STREAK_NEED} richtige in Folge = Expertenblock!`, 3500);
+}
+function spawnExtra(kind){
+  for (let k = 0; k < 400; k++){
+    const a = Math.random() * Math.PI * 2, r = 7.5 + Math.random() * 7;
+    const x = Math.floor(CX + 0.5 + Math.sin(a) * r), z = Math.floor(CZ + 0.5 + Math.cos(a) * r);
+    if (x < 2 || z < 2 || x >= W - 2 || z >= D - 2 || Math.max(Math.abs(x - CX), Math.abs(z - CZ)) <= 6) continue;
+    if (G.stations.some(s => Math.hypot(s.x - x, s.z - z) < 3)) continue;
+    let y = H - 1; while (y > 0 && getB(x, y, z) === B.AIR) y--;
+    const top = getB(x, y, z);
+    if (top !== B.GRASS && top !== B.SAND && top !== B.DIRT) continue;
+    if (getB(x, y + 1, z) !== B.AIR || getB(x, y + 2, z) !== B.AIR) continue;
+    addExtra(kind, x, y + 1, z, kind === "practice" ? Math.floor(Math.random() * G.level.tasks.length) : -1);
+    buildWorldMesh(); saveGame(); return true;
+  }
+  return false;
+}
+function addExtra(kind, x, y, z, task){ setB(x, y, z, kind === "bonus" ? B.BONUS : B.STATION); G.stations.push({ x, y, z, task, kind, done: false }); }
+function removeExtra(s){ s.done = true; setB(s.x, s.y, s.z, B.AIR); G.stations = G.stations.filter(q => q !== s); buildWorldMesh(); }
+function openAny(s){ if (s.kind === "main") openStation(s); else openExtra(s); }
+function openExtra(s){
+  hideObjBar();
+  if (s.kind === "practice"){
+    const tk = pickVariant("s" + s.task, G.level.tasks[s.task]);
+    runTask(tk, `Übungsblock · Serie ${G.streak}/${STREAK_NEED}`, () => {
+      burst(s.x + 0.5, s.y + 1, s.z + 0.5, "#7b4fd6"); removeExtra(s); updateHUD();
+    }, null, false, () => openExtra(s));
+    return;
+  }
+  const tk = pickVariant("b", { title: "Expertenaufgabe", variants: G.level.experten });
+  runTask(tk, `★ Expertenblock · Zutat ${G.bonus + 1} von ${BONUS_NEED}`, () => {
+    G.bonus++; burst(s.x + 0.5, s.y + 1, s.z + 0.5, EXPERT_COLOR, 50); removeExtra(s); updateHUD();
+    toast(G.bonus >= BONUS_NEED ? (labReady() && (G.potion || G.potionUsed) ? "Alle Expertenzutaten gesammelt!<br>Braue den Expertentrank am Braukessel." : "Alle Expertenzutaten gesammelt!<br>Den Expertentrank braust du, nachdem du den normalen Trank gebraut hast.")
+      : `Expertenzutat ${G.bonus}/${BONUS_NEED}!<br>Schaffe wieder ${STREAK_NEED} richtige in Folge für den nächsten Expertenblock.`, 4200);
+  }, `Belohnung: <b>Expertenzutat ✦</b>`, false, null,
+  { noStreak: true, onFail: () => removeExtra(s), failMsg: `Der Expertenblock ist verschwunden. Schaffe wieder ${STREAK_NEED} richtige Antworten in Folge, dann erscheint ein neuer.` });
+}
+function makeExpertCode(name, lvl){ return "E" + lvl + "-" + makeCode(name, "E" + lvl).split("-")[1]; }
+function expertBox(){
+  const code = makeExpertCode(Player.name, G.level.id);
+  return `<div class="px" style="background:#fff7dc;text-align:center;padding:12px;margin:10px 0;border-color:#b8860b"><div class="small">★ Expertencode</div><div class="code" style="font-size:28px;color:#8a6200">${code}</div><div class="small">gilt für: ${esc(Player.name)}</div></div>`;
+}
+function brewExpert(){
+  G.expert = true; Player.expert[G.level.id] = true;
+  burst(CX + 0.5, LH + 2, CZ + 0.5, EXPERT_COLOR, 70); burst(CX + 0.5, LH + 2.5, CZ + 0.5, "#ffffff", 30);
+  updateHUD(); saveGame();
+  showModal(`<span class="tag" style="background:#b8860b">Expertentrank</span><h2>★ Expertentrank gebraut!</h2>
+    <p class="q" style="font-weight:400">Stark! Du hast zwei schwere Expertenaufgaben gelöst und den goldenen Expertentrank gebraut.</p>
+    ${expertBox()}
+    <p class="small">Notiere den Expertencode zusätzlich zu deinem Level-Code und zeig ihn deiner Lehrkraft.</p>
+    <div class="actions">${G.potionUsed ? `<button class="btn" onclick="toLevels()">Zur Levelauswahl</button>` : ""}<button class="btn green" onclick="closeModal()">Weiter</button></div>`);
+}
+
+// ======================================================================
+//  Zwischenstand speichern (pro Name und Level, nur auf diesem Gerät)
+// ======================================================================
+function saveKey(lv){ return "laborwelt:" + normName(Player.name || "gast") + ":" + lv; }
+function saveGame(){
+  if (!G || !G.level) return;
+  const data = { v: 1, n: G.level.tasks.length,
+    done: G.stations.filter(s => s.kind === "main").map(s => s.done),
+    extras: G.stations.filter(s => s.kind !== "main" && !s.done).map(s => ({ kind: s.kind, x: s.x, y: s.y, z: s.z, task: s.task })),
+    collected: G.collected, inv: G.inv, placed: G.placed.map(o => ({ task: o.task, x: o.x, z: o.z, rot: o.rot })),
+    used: G.used, mistakes: G.mistakes, streak: G.streak, bonus: G.bonus, expert: G.expert, potion: G.potion, potionUsed: G.potionUsed };
+  try { localStorage.setItem(saveKey(G.level.id), JSON.stringify(data)); } catch (e) {}
+}
+function loadSave(lv){
+  try {
+    const s = JSON.parse(localStorage.getItem(saveKey(lv)) || "null"), l = LEVELS.find(x => x.id === lv);
+    return s && s.v === 1 && l && s.n === l.tasks.length ? s : null;
+  } catch (e) { return null; }
+}
+function clearSave(lv){ try { localStorage.removeItem(saveKey(lv)); } catch (e) {} }
+function hasProgress(s){ return s.collected.length || s.done.some(Boolean) || s.bonus || s.streak || s.potionUsed || (s.extras || []).length; }
+function applySave(s){
+  Object.assign(G, { collected: s.collected.slice(), inv: s.inv.slice(), used: s.used || {}, mistakes: s.mistakes || 0, streak: s.streak || 0,
+    bonus: s.bonus || 0, expert: !!s.expert, potion: !!s.potion, potionUsed: !!s.potionUsed });
+  G.stations.forEach((st, i) => { if (s.done[i]){ st.done = true; setB(st.x, st.y, st.z, B.DONE); } });
+  s.placed.forEach(o => { G.placed.push(Object.assign({}, o)); setB(o.x, LH + 1, o.z, B.PLACED); setB(o.x, LH + 2, o.z, B.PLACED); });
+  (s.extras || []).forEach(e => addExtra(e.kind, e.x, e.y, e.z, e.task));
+  if (G.expert) Player.expert[G.level.id] = true;
+  if (G.potion) G.enemy.active = true;
+  if (G.potionUsed){ G.enemy.gone = true; G.enemy.active = false; }
+}
+
 // --- Fragenpool: zufällige, noch nicht gestellte Variante wählen ---
 function pickVariant(key, item){
   const vs = item.variants || [item];
@@ -232,8 +363,10 @@ function levelDone(){
     <p class="q" style="font-weight:400">Der ${esc(G.level.enemy.name)} hat sich aufgelöst – dein ${esc(G.level.potion.name)} hat gewirkt!</p>
     <p>Fehlversuche in diesem Level: <b>${G.mistakes}</b></p>
     <div class="px" style="background:#fff;text-align:center;padding:14px;margin:10px 0"><div class="small">Dein Level-Code</div><div class="code" style="font-size:34px">${code}</div><div class="small">gilt für: ${esc(Player.name)}</div></div>
+    ${G.expert ? expertBox() : ""}
     <p class="small">Schreib dir den Code auf oder mach ein Foto. Damit kannst du auf jedem iPad weiterspielen, und deine Lehrkraft sieht, dass du das Level geschafft hast.</p>
-    <div class="actions"><button class="btn green" onclick="toLevels()">Zur Levelauswahl</button></div>`);
+    ${G.expert ? "" : `<p class="small"><b>Noch eine Herausforderung?</b> Bleib im Level und sammle ${BONUS_NEED} Expertenzutaten (du hast ${G.bonus}). Dann braust du den Expertentrank und bekommst einen Expertencode.</p>`}
+    <div class="actions">${G.expert ? "" : `<button class="btn" onclick="closeModal()">Weiterspielen: Expertentrank</button>`}<button class="btn green" onclick="toLevels()">Zur Levelauswahl</button></div>`);
 }
 
 // ======================================================================
@@ -262,7 +395,7 @@ function chartSVG(c){
 }
 function tableHTML(t){ return `<table class="dt"><tr>${t.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr>${t.rows.map(r => `<tr>${r.map((v, i) => i ? `<td>${esc(v)}</td>` : `<th>${esc(v)}</th>`).join("")}</tr>`).join("")}</table>`; }
 
-function runTask(tk, tag, onSuccess, reward, isBrew, onRetry){
+function runTask(tk, tag, onSuccess, reward, isBrew, onRetry, opts = {}){
   G.paused = true; G.curTask = tk;
   const card = $("modalCard");
   let html = `<span class="tag">${esc(tag)}</span><h2>${esc(tk.title)}</h2><div class="q">${esc(tk.q)}</div>`;
@@ -274,22 +407,28 @@ function runTask(tk, tag, onSuccess, reward, isBrew, onRetry){
   let check = null;
   const btn = (label, cls, fn) => { const b = document.createElement("button"); b.className = "btn " + cls; b.innerHTML = label; b.onclick = fn; act.appendChild(b); return b; };
   const success = () => {
-    fb.innerHTML = `<div class="fb ok"><b>Richtig!</b> ${esc(tk.explain)}${reward ? `<br>${reward}` : ""}</div>`;
+    const streakMsg = opts.noStreak ? "" : streakHit(true);
+    fb.innerHTML = `<div class="fb ok"><b>Richtig!</b> ${esc(tk.explain)}${reward ? `<br>${reward}` : ""}${streakMsg}</div>`;
     act.innerHTML = ""; area.querySelectorAll("button,input,select").forEach(e => e.disabled = true);
-    btn(isBrew ? "Weiter brauen" : "Weiter", "green", () => { closeModal(); onSuccess(); });
+    btn(isBrew ? "Weiter brauen" : "Weiter", "green", () => { closeModal(); onSuccess(); saveGame(); });
     fb.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
   const fail = (extra = "") => {
     // Falsch: kein Laborteil. Lösung zeigen, danach kommt eine NEUE Frage zur selben Kompetenz.
     G.mistakes++;
+    const hadStreak = G.streak > 0 && canEarnBonus();
+    if (!opts.noStreak) streakHit(false);
+    if (opts.onFail) opts.onFail();
     area.querySelectorAll("button,input,select").forEach(e => e.disabled = true);
     if (tk.type === "mc") area.querySelectorAll(".opt").forEach(x => { if (+x.dataset.i === tk.correct) x.classList.add("ok"); });
     if (tk.type === "multi") area.querySelectorAll(".opt").forEach(x => { if (tk.correct.includes(+x.dataset.i)) x.classList.add("ok"); });
     fb.innerHTML = `<div class="fb bad"><b>Noch nicht ganz${isBrew ? "" : " – dafür gibt es noch kein Laborteil"}.</b> ${extra}<br>Tipp: ${esc(tk.hint)}<br><b>Erklärung:</b> ${esc(tk.explain)}</div>
-      <p class="small">Lies die Erklärung genau. Danach bekommst du eine neue Frage zum gleichen Thema.</p>`;
+      <p class="small">${opts.failMsg || "Lies die Erklärung genau. Danach bekommst du eine neue Frage zum gleichen Thema."}${hadStreak && !opts.noStreak ? " Deine Serie beginnt von vorn." : ""}</p>`;
     act.innerHTML = "";
-    btn(isBrew ? "Brauen unterbrechen" : "Später", "", () => closeModal());
-    btn("Neue Frage", "blue", () => { closeModal(); if (onRetry) setTimeout(onRetry, 0); }).id = "bNewQ";
+    if (onRetry){
+      btn(isBrew ? "Brauen unterbrechen" : "Später", "", () => closeModal());
+      btn("Neue Frage", "blue", () => { closeModal(); setTimeout(onRetry, 0); }).id = "bNewQ";
+    } else btn("OK", "green", () => closeModal()).id = "bNewQ";
     fb.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
   if (tk.type === "mc"){
@@ -347,7 +486,7 @@ function runTask(tk, tag, onSuccess, reward, isBrew, onRetry){
 //  Modale Fenster, Forscherbuch, Bildschirme
 // ======================================================================
 function showModal(html){ if (G) G.paused = true; $("modalCard").innerHTML = html; $("modal").classList.remove("hidden"); $("modalCard").scrollTop = 0; }
-function closeModal(){ $("modal").classList.add("hidden"); if (G) G.paused = false; }
+function closeModal(){ $("modal").classList.add("hidden"); if (G){ G.paused = false; saveGame(); } }
 let bookSel = "K";
 function openBook(sel){
   if (G) G.paused = true;
@@ -365,7 +504,7 @@ function openBook(sel){
 }
 function closeBook(){ $("bookModal").classList.add("hidden"); if (G && $("modal").classList.contains("hidden")) G.paused = false; }
 
-const Player = { name: "", done: {}, codes: {}, teacher: false };
+const Player = { name: "", done: {}, codes: {}, expert: {}, teacher: false };
 function maxUnlocked(){ if (Player.teacher) return 12; let m = 6; LEVELS.forEach(l => { if (Player.done[l.id]) m = Math.max(m, l.id + 1); }); return Math.min(12, m); }
 function toLevels(){
   closeModal(); hideObjBar(); $("hud").classList.add("hidden"); G = null;
@@ -374,19 +513,21 @@ function toLevels(){
   const mu = maxUnlocked();
   $("lvGrid").innerHTML = LEVELS.map(l => {
     const done = Player.done[l.id], open = l.id <= mu;
-    return `<button class="lvl ${done ? "done" : open ? "open" : "locked"}" data-l="${l.id}" ${open ? "" : "disabled"}><b>Level ${l.id}</b><span>${esc(l.klasse)}</span><span>${esc(l.title)}</span><span>${done ? "✔ geschafft · " + (Player.codes[l.id] || "") : open ? "▶ spielbar" : "🔒 erst Level " + (l.id - 1) + " schaffen"}</span></button>`;
+    return `<button class="lvl ${done ? "done" : open ? "open" : "locked"}" data-l="${l.id}" ${open ? "" : "disabled"}><b>Level ${l.id}</b><span>${esc(l.klasse)}</span><span>${esc(l.title)}</span><span>${done ? "✔ geschafft · " + (Player.codes[l.id] || "") : open ? "▶ spielbar" : "🔒 erst Level " + (l.id - 1) + " schaffen"}</span>${Player.expert[l.id] ? `<span style="color:#ffd23a;font-weight:800">★ Expertentrank · ${makeExpertCode(Player.name, l.id)}</span>` : ""}</button>`;
   }).join("");
   $("lvGrid").querySelectorAll(".lvl").forEach(b => b.onclick = () => startLevel(+b.dataset.l));
-  const codes = Object.keys(Player.codes).sort((a, b) => a - b).map(k => Player.codes[k]);
+  const codes = Object.keys(Player.codes).sort((a, b) => a - b).map(k => Player.codes[k]).concat(Object.keys(Player.expert).sort((a, b) => a - b).map(k => makeExpertCode(Player.name, +k)));
   $("lvCodes").innerHTML = codes.length ? `Deine Codes: <span class="code">${codes.join("  ")}</span> – notiere sie dir!` : "";
 }
 function login(){
   const name = $("inName").value.trim().replace(/\s+/g, " ");
   const codes = $("inCodes").value.trim();
-  if (fnv(codes.toUpperCase().replace(/\s/g, "")) === LEHRKRAFT_HASH){ Player.name = name || "Lehrkraft"; Player.teacher = true; Player.done = {}; Player.codes = {}; toLevels(); return; }
+  if (fnv(codes.toUpperCase().replace(/\s/g, "")) === LEHRKRAFT_HASH){ Player.name = name || "Lehrkraft"; Player.teacher = true; Player.done = {}; Player.codes = {}; Player.expert = {}; toLevels(); return; }
   if (name.length < 3 || !/\s/.test(name)){ $("startMsg").textContent = "Bitte gib deinen Vor- und Nachnamen ein."; return; }
-  const r = parseCodes(name, codes);
-  Player.name = name; Player.teacher = false; Player.done = r.done; Player.codes = {};
+  const ex = {}; let ebad = 0;
+  const rest = codes.toUpperCase().replace(/E(\d{1,2})-([A-Z0-9]{4})/g, m => { const l = +m.match(/E(\d{1,2})/)[1]; if (makeExpertCode(name, l) === m) ex[l] = true; else ebad++; return " "; });
+  const r = parseCodes(name, rest); r.bad += ebad;
+  Player.name = name; Player.teacher = false; Player.done = r.done; Player.codes = {}; Player.expert = ex;
   Object.keys(r.done).forEach(l => Player.codes[l] = makeCode(name, +l));
   if (r.bad){ $("startMsg").textContent = `${r.bad} Code(s) passen nicht zu diesem Namen. Prüfe die Schreibweise.`; if (!Object.keys(r.done).length) return; }
   toLevels();
@@ -395,7 +536,7 @@ function menu(){
   hideObjBar();
   showModal(`<h2>Menü</h2>
     <p class="small"><b>Steuerung iPad:</b> links tippen und ziehen = laufen, rechts wischen = umschauen, Blöcke und Geräte antippen, ⤒ = springen.<br><b>Computer:</b> WASD oder Pfeiltasten, Maus ziehen, klicken, Leertaste, E.</p>
-    <p class="small">Achtung: Wenn du das Level verlässt, beginnt es beim nächsten Mal von vorn. Nur geschaffte Level bekommen einen Code.</p>
+    <p class="small">Dein Zwischenstand wird auf diesem Gerät automatisch gespeichert. Wenn du das Level verlässt, kannst du es später mit demselben Namen weiterspielen – aber nur auf diesem iPad und in diesem Browser. Nur geschaffte Level bekommen einen Code.</p>
     <div class="actions"><button class="btn" onclick="toLevels()">Level verlassen</button><button class="btn green" onclick="closeModal()">Weiterspielen</button></div>`);
 }
 
@@ -422,10 +563,11 @@ function boot(){
   $("bTeacher").onclick = () => $("teacherBox").classList.toggle("hidden");
   $("bCheck").onclick = () => {
     const n = $("tName").value.trim().replace(/\s+/g, " "), c = $("tCode").value.trim().toUpperCase();
-    const m = c.match(/L?(\d{1,2})-([A-Z0-9]{4})/);
-    if (!m){ $("tMsg").textContent = "Format: L6-ABCD"; return; }
-    const ok = makeCode(n, +m[1]) === "L" + m[1] + "-" + m[2];
-    $("tMsg").innerHTML = ok ? `<span style="color:#2f8a2a">✔ Gültig: Level ${m[1]} geschafft</span>` : `<span style="color:#c0392b">✘ Passt nicht zu diesem Namen</span>`;
+    const m = c.match(/([LE]?)(\d{1,2})-([A-Z0-9]{4})/);
+    if (!m){ $("tMsg").textContent = "Format: L6-ABCD oder E6-ABCD"; return; }
+    const isE = m[1] === "E";
+    const ok = isE ? makeExpertCode(n, +m[2]) === "E" + m[2] + "-" + m[3] : makeCode(n, +m[2]) === "L" + m[2] + "-" + m[3];
+    $("tMsg").innerHTML = ok ? `<span style="color:#2f8a2a">✔ Gültig: ${isE ? "Expertentrank in Level " + m[2] : "Level " + m[2] + " geschafft"}</span>` : `<span style="color:#c0392b">✘ Passt nicht zu diesem Namen</span>`;
   };
   $("bLogout").onclick = () => { $("screen-levels").classList.add("hidden"); $("screen-start").classList.remove("hidden"); $("startMsg").textContent = ""; };
   $("bBook").onclick = () => openBook(); $("bBook2").onclick = () => openBook(); $("bBookClose").onclick = closeBook;
