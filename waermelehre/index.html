@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forscher-Logbuch Wärmelehre</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhiges Forscher-Logbuch, Klasse 8, gut lesbar
+   IDEA: aufgeschlagenes Heft auf Karopapier – die Erwärmungskurve ist von Hand skizziert
+   PICTURE: handgezeichnete Kurve mit Stationen A–E, „du bist hier“-Notiz, Spickzettel
+   COLOUR and TYPE: Papierweiß, Füller-Blau, Rotstift, Textmarker-Gelb; Caveat + Atkinson Hyperlegible
+   LAYOUT: Doppelseite (links Karte, rechts Aufgabe); im Hochformat untereinander */
+:root{color-scheme:light;--desk:#3a4a5c;--paper:#fdfdfb;--grid:#dbe8f3;--ink:#1d2a44;--mut:#4b5b78;--blue:#1d3f8f;--red:#c63d23;--hl:#ffe066;--note:#fff6c9;--line:#c9d6e2;--okt:#e6f5e9;--ok:#1e7a3f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--desk);color:var(--ink);font:17px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.hand{font-family:Caveat,cursive;font-weight:700;line-height:1.05}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+[hidden]{display:none!important}
+.ink{border:2.5px solid var(--blue);border-radius:10px;min-height:56px;padding:0 26px;background:var(--blue);color:#fff;font:700 26px Caveat,cursive}
+.ink.light{background:var(--paper);color:var(--blue)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-scr="start">
+
+<style>
+.book{max-width:1240px;margin:clamp(10px,2vw,26px) auto;padding:0 clamp(8px,2vw,26px)}
+.spread{display:grid;border-radius:10px;overflow:hidden;background-color:var(--paper);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px;box-shadow:0 20px 40px -20px rgb(0 0 0/.6)}
+@media(min-width:900px){.spread{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.left{border-right:3px solid var(--line)}}
+@media(max-width:899px){.left{border-bottom:3px solid var(--line)}}
+.page{padding:clamp(18px,3vw,32px) clamp(18px,3vw,38px);display:flex;flex-direction:column;gap:14px}
+body[data-scr=sort] .left,body[data-scr=res] .left{display:none}
+body[data-scr=sort] .spread,body[data-scr=res] .spread{grid-template-columns:1fr}
+.ph{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ph h1{font-size:clamp(34px,4vw,42px);margin:0;color:var(--blue)}
+.ph span{font-size:24px;color:var(--mut)}
+.sub{margin:-8px 0 0;color:var(--mut);font-size:16px}
+#map{width:100%;height:auto;display:block}
+#map .mk circle{fill:var(--paper);stroke:var(--ink);stroke-width:2.5}
+#map .mk text{fill:var(--ink);font:700 22px Caveat,cursive;text-anchor:middle}
+#map .mk.done circle{fill:none;stroke:var(--red)}#map .mk.done text{fill:var(--red)}
+#map .mk.cur circle{fill:var(--hl)}
+#map .mk .st{fill:var(--red);font:700 17px Caveat,cursive}
+#here{transition:transform .8s ease}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stats div{border:2px dashed #9fb3cf;border-radius:8px;padding:8px 12px;background:var(--paper)}
+.stats span{display:block;font:600 22px Caveat,cursive;color:var(--mut);line-height:1}
+.stats b{font:700 36px Caveat,cursive;color:var(--blue);line-height:1.1;font-variant-numeric:tabular-nums}
+.stats .stamp b{color:var(--red);font-size:28px}
+.crib{background:var(--note);border:1px solid #e6d37a;padding:12px 16px;transform:rotate(-.8deg);font-size:15px;line-height:1.55;box-shadow:0 6px 12px -8px rgb(0 0 0/.35)}
+.crib .hand{font-size:24px;display:block}
+.crib span{white-space:nowrap}
+</style>
+<div class="book"><div class="spread">
+<div class="page left">
+  <div class="ph"><h1 class="hand">Forscher-Logbuch</h1><span class="hand" id="pnum">Seite 1</span></div>
+  <p class="sub">Expedition Erwärmungskurve · Physik Klasse 8</p>
+  <svg id="map" viewBox="0 0 500 300" role="img" aria-label="Handgezeichnete Erwärmungskurve von Wasser mit den Stationen A bis E">
+    <path d="M30 20 V270 H490" stroke="#1d2a44" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <path d="M24 30 L30 18 L36 30 M478 264 L490 270 L478 276" stroke="#1d2a44" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="38" y="26" font-family="Caveat" font-size="22" fill="#1d2a44">ϑ in °C</text>
+    <text x="486" y="296" text-anchor="end" font-family="Caveat" font-size="22" fill="#1d2a44">t in min</text>
+    <text x="24" y="214" text-anchor="end" font-family="Caveat" font-size="20" fill="#4b5b78">0</text>
+    <text x="24" y="104" text-anchor="end" font-family="Caveat" font-size="20" fill="#4b5b78">100</text>
+    <text x="24" y="262" text-anchor="end" font-family="Caveat" font-size="20" fill="#4b5b78">−40</text>
+    <path d="M30 210 H480 M30 100 H480" stroke="#9fb3cf" stroke-width="1.5" stroke-dasharray="4 7"/>
+    <path d="M34 256 C46 238 56 222 66 211 C100 209 128 212 150 210 C178 170 196 136 214 101 C280 99 360 102 410 100 C430 82 448 66 470 48" stroke="#1d3f8f" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <g id="mks"></g>
+    <g id="here" style="transform:translate(50px,232px)">
+      <path d="M0 -20 q-8 -12 4 -24" stroke="#c63d23" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      <path d="M-3 -24 L0 -18 L5 -23" stroke="#c63d23" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="4" y="-52" text-anchor="middle" font-family="Caveat" font-weight="700" font-size="22" fill="#c63d23">du bist hier</text>
+    </g>
+  </svg>
+  <div class="stats">
+    <div><span>Punkte</span><b id="pts">0</b></div>
+    <div><span>Zeit</span><b id="clk">0:00</b></div>
+    <div class="stamp"><span>Stationen</span><b id="done">0 / 5</b></div>
+  </div>
+  <div class="crib"><span class="hand">Spickzettel (Werkzeugkasten)</span>
+    <span>Temperatur ändert sich: Q = c · m · ΔT</span><br>
+    <span>Schmelzen / Erstarren: Q = q<sub>s</sub> · m</span><br>
+    <span>Verdampfen / Kondensieren: Q = q<sub>V</sub> · m</span><br>
+    <span>c<sub>Eis</sub> = 2,1 kJ/(kg·K)</span> · <span>c<sub>Wasser</sub> = 4,19 kJ/(kg·K)</span> · <span>q<sub>s</sub> = 334 kJ/kg</span> · <span>q<sub>V</sub> = 2256 kJ/kg</span>
+  </div>
+</div>
+
+<style>
+.right{min-height:620px}
+.tag{font-size:26px;color:var(--red)}
+.parts{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.parts li{border-bottom:2px solid var(--line);padding:6px 0 10px}
+.parts b{font:700 26px Caveat,cursive;color:var(--blue);display:block;line-height:1.1}
+label{font:700 24px Caveat,cursive;display:block;color:var(--blue)}
+.nm{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.nm input{flex:1 1 220px;min-height:52px;font:22px "Atkinson Hyperlegible",sans-serif;padding:0 6px;border:0;border-bottom:3px solid var(--blue);background:transparent;color:var(--ink);border-radius:0}
+.hint{color:var(--red);font-weight:700;margin:0}
+.q{margin:0;font-size:clamp(20px,2.2vw,23px);line-height:1.38;font-weight:700}
+.qn{font-size:24px;color:var(--mut)}
+.opts{display:flex;flex-direction:column;gap:4px}
+.opt{display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 12px;border:0;border-bottom:2px solid var(--line);background:transparent;font-size:19px;text-align:left;border-radius:4px}
+.opt .bx{flex:none;width:28px;height:28px;border:2.5px solid var(--ink);border-radius:4px;display:grid;place-items:center;font:700 30px/1 Caveat,cursive}
+.opt:disabled{cursor:default;color:#7d8aa3}
+.opt.ok{background:var(--hl);color:var(--ink);font-weight:700}.opt.ok .bx{color:var(--red)}
+.opt.no{background:#fbe2dc;color:var(--ink)}.opt.no .bx{color:var(--red)}
+.fb{border:2.5px solid var(--red);border-radius:10px;background:var(--paper);padding:14px 18px}
+.fb.good{border-color:var(--ok)}
+.fb h3{margin:0;font-size:32px;color:var(--red)}.fb.good h3{color:var(--ok)}
+.fb p{margin:6px 0 0}
+.go{margin-top:auto;display:flex;justify-content:flex-end;padding-top:8px}
+</style>
+<div class="page right">
+<section class="scr" id="start">
+  <div class="tag hand">Seite 1 · Vor dem Aufbruch</div>
+  <h2 class="hand" style="font-size:44px;margin:6px 0 10px;color:var(--blue)">Expedition Erwärmungskurve</h2>
+  <p style="margin:0 0 16px">Begleite einen Eiswürfel von −40 °C bis zum heißen Dampf. An jeder Station A–E löst du Aufgaben. Notiere deine Ergebnisse im Kopf oder auf einem Zettel – der Spickzettel links hilft dir.</p>
+  <ul class="parts">
+    <li><b>Teil 1: Expedition – 5 Stationen</b>Aggregatzustände, Teilchenmodell, Gleichungen und kurze Rechnungen. Jede richtige Antwort bringt 10 Punkte.</li>
+    <li><b>Teil 2: Heiß oder kalt? – 75 Sekunden</b>Sortiere Karten: Wird Wärme benötigt oder wird Wärme frei? Jede richtige Karte bringt 5 Punkte.</li>
+  </ul>
+  <div style="margin-top:22px"><label for="nm">Dein Name</label>
+  <div class="nm"><input id="nm" autocomplete="off" maxlength="40" placeholder="Vorname Nachname"><button class="ink" id="go">Expedition starten →</button></div>
+  <p class="hint" id="nmh" hidden>Bitte trag zuerst deinen Namen ein.</p></div>
+</section>
+
+<section class="scr" id="exp" hidden style="display:flex;flex-direction:column;gap:14px;min-height:100%">
+  <div class="tag hand" id="stag"></div>
+  <div class="qn hand" id="qnum"></div>
+  <p class="q" id="qtext"></p>
+  <div class="opts" id="opts"></div>
+  <div class="fb" id="fb" hidden><h3 class="hand" id="fbh"></h3><p id="fbt"></p></div>
+  <div class="go"><button class="ink" id="next" hidden>Weiterblättern →</button></div>
+</section>
+
+<style>
+#sort{text-align:center}
+.sintro p{max-width:58ch;margin:0 auto 18px}
+.legend{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:22px}
+.legend span{padding:6px 16px;font:700 26px Caveat,cursive;border-bottom:3px solid}
+.tn{color:var(--blue)}.tf{color:var(--red)}
+.tbar{height:12px;border:2px solid var(--ink);border-radius:99px;max-width:640px;margin:0 auto 6px;overflow:hidden;background:var(--paper)}
+.tbar i{display:block;height:100%;width:100%;background:var(--hl);transition:width .25s linear}
+.sinfo{display:flex;justify-content:space-between;max-width:640px;margin:0 auto 14px;font:700 24px Caveat,cursive;color:var(--mut)}
+.deck{min-height:240px;display:grid;place-items:center;margin-bottom:8px}
+#scard{width:min(460px,100%);min-height:200px;display:grid;place-items:center;padding:34px 26px 24px;background:#fff;background-image:linear-gradient(transparent 46px,#e05a46 46px,#e05a46 48px,transparent 48px),repeating-linear-gradient(transparent 0 31px,#cfe0f0 31px 32px);border:1px solid #c9d6e2;box-shadow:0 14px 26px -16px rgb(0 0 0/.5);font:700 clamp(30px,3.6vw,38px)/1.1 Caveat,cursive;color:var(--ink);touch-action:none;user-select:none;-webkit-user-select:none;transition:transform .35s,opacity .35s,outline-color .2s;cursor:grab;outline:4px solid transparent}
+#scard.good{outline-color:var(--ok)}#scard.bad{outline-color:var(--red)}
+.sfb{min-height:54px;max-width:640px;margin:0 auto 12px;font-weight:700}
+.sfb.good{color:var(--ok)}.sfb.bad{color:var(--red)}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:740px;margin:0 auto}
+.choice button{min-height:86px;border-radius:10px;font:700 clamp(24px,3vw,30px)/1.05 Caveat,cursive;padding:8px;border:3px solid}
+.choice .need{background:#e7eefb;color:var(--blue);border-color:var(--blue)}
+.choice .free{background:#fbe7e2;color:var(--red);border-color:var(--red)}
+.choice button:active{transform:scale(.97)}
+.swipe{color:var(--mut);font-size:15px;margin-top:10px}
+</style>
+<section class="scr" id="sort" hidden>
+  <div class="sintro" id="sintro">
+    <div class="tag hand">Seite 7 · Letzte Prüfung</div>
+    <h2 class="hand" style="font-size:52px;margin:6px 0 10px;color:var(--blue)">Heiß oder kalt?</h2>
+    <p>Gleich erscheinen Karteikarten mit Vorgängen. Entscheide schnell: Wird dabei Wärme <b>benötigt</b> oder wird Wärme <b>frei</b>? Tippe auf einen Knopf oder wische die Karte nach links oder rechts. Du hast 75 Sekunden.</p>
+    <div class="legend"><span class="tn">← Wärme wird benötigt</span><span class="tf">Wärme wird frei →</span></div>
+    <button class="ink" id="sgo">Los geht's</button>
+  </div>
+  <div id="splay" hidden>
+    <div class="tbar"><i id="tbar"></i></div>
+    <div class="sinfo"><span id="scount"></span><span id="sleft">75 s</span></div>
+    <div class="deck"><div id="scard"></div></div>
+    <p class="sfb" id="sfb"></p>
+    <div class="choice"><button class="need" id="bneed">← Wärme wird benötigt</button><button class="free" id="bfree">Wärme wird frei →</button></div>
+    <p class="swipe">Tipp: Du kannst die Karte auch wischen.</p>
+  </div>
+</section>
+
+<style>
+.rep{max-width:880px;margin:0 auto;width:100%}
+.rhead{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:flex-end;justify-content:space-between;padding-bottom:14px;border-bottom:3px dashed var(--line)}
+.rname{font:700 34px Caveat,cursive;margin:4px 0 0}
+.rdate{color:var(--mut);font-size:15px}
+.big{text-align:right}
+.big b{display:block;font:700 clamp(72px,10vw,104px)/.9 Caveat,cursive;color:var(--red);font-variant-numeric:tabular-nums}
+.big span{font-weight:700;color:var(--mut)}
+.rtitle{display:inline-block;margin:18px 0 4px;padding:4px 18px;border:3px solid var(--red);border-radius:8px;color:var(--red);font:700 32px Caveat,cursive;transform:rotate(-2deg)}
+.rgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:16px 0}
+.rc{border:2px dashed #9fb3cf;border-radius:8px;padding:8px 4px;text-align:center;background:var(--paper)}
+.rc b{display:block;font:700 30px Caveat,cursive;color:var(--blue);line-height:1}
+.rc .stars{color:var(--red);font-size:clamp(14px,2.4vw,19px);white-space:nowrap}
+.rc small{display:block;color:var(--mut);font-weight:700}
+.rrow{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+.rrow div{flex:1 1 180px;border-bottom:2px solid var(--line);padding:6px 4px}
+.rrow span{display:block;color:var(--mut);font-size:14px;font-weight:700}
+.rrow b{font:700 30px Caveat,cursive;color:var(--blue);font-variant-numeric:tabular-nums}
+.rev h3{font:700 28px Caveat,cursive;color:var(--blue);margin:0 0 6px}
+.rev ul{margin:0 0 14px;padding-left:20px}.rev li{margin-bottom:10px}
+.rev li span{display:block;color:var(--mut);font-size:15px}
+.show{margin:18px 0;padding:12px 16px;background:var(--note);border:1px solid #e6d37a;font-weight:700;transform:rotate(-.5deg)}
+</style>
+<section class="scr" id="res" hidden>
+  <div class="rep">
+    <div class="rhead">
+      <div><div class="tag hand">Expeditionsbericht</div><p class="rname" id="rname"></p><div class="rdate" id="rdate"></div></div>
+      <div class="big"><b id="rscore">0</b><span id="rpct"></span></div>
+    </div>
+    <div class="rtitle" id="rtitle"></div>
+    <div class="rgrid" id="rst"></div>
+    <div class="rrow">
+      <div><span>Expedition</span><b id="rexp"></b></div>
+      <div><span>Heiß oder kalt?</span><b id="rsort"></b></div>
+      <div><span>Gebrauchte Zeit</span><b id="rtime"></b></div>
+    </div>
+    <div class="rev" id="rev"></div>
+    <p class="show">Zeig diese Seite deiner Lehrkraft.</p>
+    <button class="ink light" id="again">Nochmal spielen</button>
+  </div>
+</section>
+</div>
+</div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ST=[
+{id:'A',name:'Eis wird erwärmt',temp:'von −40 °C auf 0 °C',qs:[
+ {q:'Abschnitt A: In welchem Aggregatzustand ist das Wasser hier?',o:['fest','flüssig','fest + flüssig','gasförmig'],e:'In A ist das Wasser noch Eis. Es ist fest und erwärmt sich von −40 °C auf 0 °C.'},
+ {q:'Mit welcher Gleichung berechnest du die Wärme Q in Abschnitt A?',o:['Q = c · m · ΔT','Q = qs · m','Q = qV · m','Q = c · ΔT'],e:'Die Temperatur ändert sich, also gilt Q = c · m · ΔT, hier mit cEis = 2,1 kJ/(kg·K).'}]},
+{id:'B',name:'Eis schmilzt',temp:'bei 0 °C',qs:[
+ {q:'Abschnitt B: Welche Aggregatzustände liegen hier vor?',o:['fest + flüssig','nur flüssig','flüssig + gasförmig','nur fest'],e:'In B schmilzt das Eis. Eis und Wasser sind gleichzeitig vorhanden.'},
+ {q:'Warum bleibt die Temperatur in B konstant, obwohl Wärme zugeführt wird?',o:['Die Wärme löst den Zusammenhalt der Teilchen, die Teilchen werden nicht schneller.','Das Eis gibt genauso viel Wärme ab, wie es aufnimmt.','Die Teilchen werden schneller, aber das Thermometer reagiert zu langsam.','Beim Schmelzen wird gar keine Wärme gebraucht.'],e:'Die zugeführte Wärme löst den Teilchenverbund. Die Bewegungsenergie der Teilchen steigt nicht, deshalb bleibt ϑ bei 0 °C.'},
+ {q:'Wie viel Wärme brauchst du, um 250 g Eis von 0 °C vollständig zu schmelzen? (qs = 334 kJ/kg)',o:['83,5 kJ','83 500 kJ','564 kJ','1336 kJ'],e:'Geg.: m = 0,25 kg; qs = 334 kJ/kg · Ges.: Q\nQ = qs · m = 334 kJ/kg · 0,25 kg = 83,5 kJ. Masse immer in kg einsetzen!'},
+ {q:'Einem Eisblock von 0 °C werden 167 kJ Wärme zugeführt. Wie viel Eis schmilzt? (qs = 334 kJ/kg)',o:['0,5 kg','2 kg','0,05 kg','55 778 kg'],e:'Geg.: Q = 167 kJ; qs = 334 kJ/kg · Ges.: m\nm = Q : qs = 167 kJ : 334 kJ/kg = 0,5 kg.'}]},
+{id:'C',name:'Wasser wird erwärmt',temp:'von 0 °C auf 100 °C',qs:[
+ {q:'Abschnitt C: Was passiert hier?',o:['ϑ steigt, das Wasser ist flüssig.','ϑ bleibt gleich, das Wasser ist flüssig.','ϑ steigt, das Wasser ist fest + flüssig.','ϑ sinkt, das Wasser verdampft.'],e:'In C ist alles Eis geschmolzen. Das flüssige Wasser erwärmt sich von 0 °C auf 100 °C.'},
+ {q:'200 g Wasser werden von 0 °C auf 20 °C erwärmt. Wie viel Wärme ist nötig? (cWasser = 4,19 kJ/(kg·K))',o:['≈ 16,8 kJ','≈ 8,4 kJ','≈ 167,6 kJ','16 760 kJ'],e:'Geg.: m = 0,2 kg; ΔT = 20 K; c = 4,19 kJ/(kg·K) · Ges.: Q\nQ = c · m · ΔT ≈ 16,8 kJ. (8,4 kJ wäre mit cEis gerechnet.)'}]},
+{id:'D',name:'Wasser verdampft',temp:'bei 100 °C',qs:[
+ {q:'Abschnitt D: Welche Aggregatzustände liegen hier vor?',o:['flüssig + gasförmig','nur gasförmig','fest + flüssig','nur flüssig'],e:'In D verdampft das Wasser. Flüssiges Wasser und Wasserdampf gibt es gleichzeitig.'},
+ {q:'Warum dauert Abschnitt D viel länger als Abschnitt B?',o:['qV = 2256 kJ/kg ist fast 7-mal so groß wie qs = 334 kJ/kg.','Wasser ist schwerer als Eis.','Bei 100 °C bewegen sich die Teilchen langsamer.','Beim Verdampfen geht Wärme verloren, beim Schmelzen nicht.'],e:'Zum Verdampfen braucht jedes kg Wasser 2256 kJ, zum Schmelzen nur 334 kJ. Das ist fast 7-mal so viel.'},
+ {q:'Wie viel Wärme brauchst du, um 0,5 kg Wasser von 100 °C vollständig zu verdampfen? (qV = 2256 kJ/kg)',o:['1128 kJ','4512 kJ','167 kJ','209,5 kJ'],e:'Geg.: m = 0,5 kg; qV = 2256 kJ/kg · Ges.: Q\nQ = qV · m = 2256 kJ/kg · 0,5 kg = 1128 kJ.'}]},
+{id:'E',name:'Dampf wird erwärmt',temp:'über 100 °C',qs:[
+ {q:'Abschnitt E: Welcher Aggregatzustand und welche Gleichung passen?',o:['gasförmig, Q = c · m · ΔT','gasförmig, Q = qV · m','flüssig + gasförmig, Q = qV · m','flüssig, Q = c · m · ΔT'],e:'In E ist alles verdampft. Der Dampf erwärmt sich weiter, die Temperatur ändert sich: Q = c · m · ΔT.'},
+ {q:'200 g Wasserdampf von 100 °C kondensieren an einer kalten Scheibe. Wie viel Wärme wird frei? (qV = 2256 kJ/kg)',o:['451,2 kJ','451 200 kJ','66,8 kJ','83,8 kJ'],e:'Geg.: m = 0,2 kg; qV = 2256 kJ/kg · Ges.: Q\nQ = qV · m = 451,2 kJ werden frei. Deshalb verbrüht Dampf stärker als heißes Wasser.'}]}
+];
+const SORT=[
+ {t:'Schmelzen',k:'need',r:'Zum Lösen des Teilchenverbunds wird Wärme benötigt.'},
+ {t:'Verdampfen',k:'need',r:'Verdampfen braucht die Verdampfungswärme qV · m.'},
+ {t:'Erstarren',k:'free',r:'Beim Erstarren wird die Schmelzwärme wieder frei.'},
+ {t:'Kondensieren',k:'free',r:'Beim Kondensieren wird die Verdampfungswärme wieder frei.'},
+ {t:'Ein Eiswürfel schmilzt im Getränk',k:'need',r:'Das Eis nimmt qs · m aus dem Getränk auf, das Getränk wird kalt.'},
+ {t:'Nach dem Baden verdunstet Wasser auf der Haut',k:'need',r:'Die Verdampfungswärme wird dem Körper entzogen, du frierst.'},
+ {t:'Nudelwasser kocht im Topf',k:'need',r:'Das Wasser verdampft, die Herdplatte muss Wärme liefern.'},
+ {t:'Schnee taut in der Sonne',k:'need',r:'Schmelzen: Der Schnee nimmt Wärme auf.'},
+ {t:'Eine Pfütze trocknet',k:'need',r:'Das Wasser verdunstet und nimmt dafür Wärme auf.'},
+ {t:'Wasser gefriert auf Obstblüten',k:'free',r:'Das Wasser erstarrt und gibt Wärme ab. Die Blüten bleiben bei etwa 0 °C.'},
+ {t:'Dampf von 100 °C trifft auf die Haut',k:'free',r:'Der Dampf kondensiert und gibt zusätzlich 2256 kJ pro kg ab.'},
+ {t:'Der Badezimmerspiegel beschlägt',k:'free',r:'Wasserdampf kondensiert am kalten Spiegel und gibt Wärme ab.'},
+ {t:'Morgens bildet sich Tau auf der Wiese',k:'free',r:'Wasserdampf aus der Luft kondensiert und gibt Wärme ab.'},
+ {t:'Flüssiges Kerzenwachs wird fest',k:'free',r:'Das Wachs erstarrt und gibt dabei Wärme ab.'}
+];
+const POS={A:[50,232],B:[108,210],C:[182,156],D:[312,100],E:[442,74]};
+const TQ=ST.reduce((a,s)=>a+s.qs.length,0), MAX=TQ*10+SORT.length*5, SDUR=75;
+const fresh=()=>({name:'',score:0,si:0,qi:0,n:0,res:{},wrong:[],wrongSort:[],sortOK:0,t0:0,t1:0,locked:false,page:1});
+let st=fresh();
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const fmt=ms=>{const s=Math.max(0,Math.round(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const stars=(k,n)=>{const m=k===n?3:k/n>=.5?2:k>0?1:0;return '★'.repeat(m)+'☆'.repeat(3-m)};
+$('#mks').innerHTML=ST.map(s=>{const[x,y]=POS[s.id];return `<g class="mk" id="mk${s.id}" transform="translate(${x} ${y})"><circle r="15"/><text y="7">${s.id}</text><text class="st" y="34" text-anchor="middle"></text></g>`}).join('');
+function show(id){document.querySelectorAll('.scr').forEach(s=>s.hidden=s.id!==id);document.body.dataset.scr=id;window.scrollTo(0,0)}
+function upd(){$('#pts').textContent=st.score;$('#done').textContent=Math.min(st.si,5)+' / 5';$('#pnum').textContent='Seite '+st.page}
+function moveHere(id){const[x,y]=POS[id];$('#here').style.transform=`translate(${x}px,${y}px)`;document.querySelectorAll('.mk').forEach(m=>m.classList.toggle('cur',m.id==='mk'+id))}
+setInterval(()=>{if(st.t0)$('#clk').textContent=fmt((st.t1||Date.now())-st.t0)},500);
+
+function ask(){
+  const s=ST[st.si],q=s.qs[st.qi];
+  $('#stag').textContent=`Station ${s.id} · ${s.name} ${s.temp}`;
+  $('#qnum').textContent=`Frage ${st.qi+1} von ${s.qs.length}`;
+  $('#qtext').textContent=q.q;
+  $('#opts').innerHTML=shuffle(q.o.map((t,i)=>({t,ok:i===0}))).map(o=>`<button class="opt" data-ok="${o.ok?1:0}"><span class="bx"></span><span>${esc(o.t)}</span></button>`).join('');
+  $('#fb').hidden=true;$('#next').hidden=true;st.locked=false;
+}
+$('#opts').addEventListener('click',e=>{
+  const b=e.target.closest('.opt');if(!b||st.locked)return;st.locked=true;
+  const s=ST[st.si],q=s.qs[st.qi],ok=b.dataset.ok==='1';
+  document.querySelectorAll('.opt').forEach(x=>{x.disabled=true;if(x.dataset.ok==='1'){x.classList.add('ok');x.querySelector('.bx').textContent='✓'}});
+  if(!ok){b.classList.add('no');b.querySelector('.bx').textContent='✗'}
+  st.n++;
+  if(ok){st.score+=10;st.res[s.id]=(st.res[s.id]||0)+1}else st.wrong.push({s:s.id,q:q.q,e:q.e});
+  $('#fbh').textContent=ok?'Richtig! +10':'Nicht ganz – so geht es:';
+  $('#fbt').innerHTML=esc(q.e).replace(/\n/g,'<br>');
+  $('#fb').className='fb'+(ok?' good':'');$('#fb').hidden=false;
+  const last=st.qi===s.qs.length-1;
+  $('#next').textContent=!last?'Nächste Frage →':st.si<ST.length-1?`Weiter zu Station ${ST[st.si+1].id} →`:'Zur letzten Prüfung →';
+  $('#next').hidden=false;upd();$('#next').scrollIntoView({block:'nearest',behavior:'smooth'});
+});
+$('#next').addEventListener('click',()=>{
+  const s=ST[st.si];st.qi++;
+  if(st.qi>=s.qs.length){
+    const mk=$('#mk'+s.id);mk.classList.remove('cur');mk.classList.add('done');
+    mk.querySelector('.st').textContent=stars(st.res[s.id]||0,s.qs.length);
+    st.si++;st.qi=0;st.page++;
+    if(st.si>=ST.length){upd();show('sort');$('#sintro').hidden=false;$('#splay').hidden=true;return}
+    moveHere(ST[st.si].id);
+  }
+  upd();ask();
+});
+$('#go').addEventListener('click',()=>{
+  const n=$('#nm').value.trim();
+  if(!n){$('#nmh').hidden=false;$('#nm').focus();return}
+  $('#nmh').hidden=true;st.name=n;st.t0=Date.now();st.page=2;show('exp');moveHere('A');ask();upd();
+});
+$('#nm').addEventListener('keydown',e=>{if(e.key==='Enter')$('#go').click()});
+
+let deck=[],idx=0,ts=0,timer=0,slock=false,ended=false,drag=null;
+const card=$('#scard');
+$('#sgo').addEventListener('click',()=>{
+  deck=shuffle(SORT);idx=0;ended=false;slock=false;
+  $('#sintro').hidden=true;$('#splay').hidden=false;$('#sfb').textContent='';
+  ts=Date.now();timer=setInterval(tick,200);tick();showCard();
+});
+function tick(){
+  const left=SDUR-(Date.now()-ts)/1000;
+  $('#tbar').style.width=Math.max(0,left/SDUR*100)+'%';
+  $('#sleft').textContent=Math.max(0,Math.ceil(left))+' s';
+  if(left<=0)endSort();
+}
+function showCard(){
+  if(ended)return;
+  if(idx>=deck.length){endSort();return}
+  card.className='';card.style.transition='none';card.style.transform='scale(.92) rotate(-2deg)';card.style.opacity='0';
+  card.textContent=deck[idx].t;$('#scount').textContent=`Karte ${idx+1} / ${deck.length}`;
+  void card.offsetWidth;card.style.transition='';card.style.transform='';card.style.opacity='1';slock=false;
+}
+function sortAns(k){
+  if(slock||ended)return;slock=true;
+  const c=deck[idx],ok=c.k===k;
+  if(ok){st.sortOK++;st.score+=5}else st.wrongSort.push(c);
+  card.classList.add(ok?'good':'bad');
+  const d=k==='need'?-1:1;card.style.transform=`translateX(${d*120}%) rotate(${d*12}deg)`;card.style.opacity='0';
+  const f=$('#sfb');f.className='sfb '+(ok?'good':'bad');f.textContent=(ok?'Richtig: ':'Falsch: ')+c.r;
+  upd();idx++;setTimeout(showCard,ok?750:1500);
+}
+$('#bneed').addEventListener('click',()=>sortAns('need'));
+$('#bfree').addEventListener('click',()=>sortAns('free'));
+document.addEventListener('keydown',e=>{if(document.body.dataset.scr!=='sort'||$('#splay').hidden)return;if(e.key==='ArrowLeft')sortAns('need');if(e.key==='ArrowRight')sortAns('free')});
+card.addEventListener('pointerdown',e=>{if(slock||ended)return;drag={x:e.clientX};card.style.transition='none';try{card.setPointerCapture(e.pointerId)}catch(_){}});
+card.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x;card.style.transform=`translateX(${dx}px) rotate(${dx/22}deg)`});
+card.addEventListener('pointerup',e=>{if(!drag)return;const dx=e.clientX-drag.x;drag=null;card.style.transition='';if(dx<-70)sortAns('need');else if(dx>70)sortAns('free');else card.style.transform=''});
+card.addEventListener('pointercancel',()=>{drag=null;card.style.transition='';card.style.transform=''});
+function endSort(){
+  if(ended)return;ended=true;clearInterval(timer);
+  for(let i=idx;i<deck.length;i++)st.wrongSort.push({...deck[i],skip:true});
+  setTimeout(result,600);
+}
+
+const titles=[[90,'Wärme-Profi'],[70,'Sicher unterwegs'],[50,'Auf gutem Weg'],[0,'Noch einmal üben']];
+function result(){
+  st.t1=Date.now();
+  const pct=Math.round(st.score/MAX*100);
+  $('#rname').textContent=st.name;
+  $('#rdate').textContent=new Date().toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})+' Uhr';
+  $('#rscore').textContent=st.score;
+  $('#rpct').textContent=`von ${MAX} Punkten · ${pct} %`;
+  $('#rtitle').textContent=titles.find(t=>pct>=t[0])[1];
+  $('#rst').innerHTML=ST.map(s=>{const k=st.res[s.id]||0;return `<div class="rc"><b>${s.id}</b><span class="stars">${stars(k,s.qs.length)}</span><small>${k}/${s.qs.length}</small></div>`}).join('');
+  const eo=ST.reduce((a,s)=>a+(st.res[s.id]||0),0);
+  $('#rexp').textContent=`${eo} von ${TQ} richtig`;
+  $('#rsort').textContent=`${st.sortOK} von ${SORT.length} richtig`;
+  $('#rtime').textContent=fmt(st.t1-st.t0)+' min';
+  let h='';
+  if(st.wrong.length)h+='<h3>Das solltest du wiederholen</h3><ul>'+st.wrong.map(w=>`<li><b>Station ${esc(w.s)}:</b> ${esc(w.q)}<span>${esc(w.e).replace(/\n/g,'<br>')}</span></li>`).join('')+'</ul>';
+  if(st.wrongSort.length)h+='<h3>Heiß oder kalt? – richtige Zuordnung</h3><ul>'+st.wrongSort.map(c=>`<li><b>${esc(c.t)}</b> → Wärme wird ${c.k==='need'?'benötigt':'frei'}${c.skip?' (nicht mehr geschafft)':''}<span>${esc(c.r)}</span></li>`).join('')+'</ul>';
+  if(!h)h='<h3>Alles richtig – stark!</h3>';
+  $('#rev').innerHTML=h;
+  show('res');
+}
+$('#again').addEventListener('click',()=>{
+  const n=st.name;st=fresh();$('#nm').value=n;$('#clk').textContent='0:00';
+  document.querySelectorAll('.mk').forEach(m=>{m.classList.remove('done','cur');m.querySelector('.st').textContent=''});
+  moveHere('A');document.querySelectorAll('.mk').forEach(m=>m.classList.remove('cur'));upd();show('start');
+});
+upd();
+}
+</script>
+</body>
+</html>
