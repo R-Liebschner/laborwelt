@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EXIT: Tatort Physiklabor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Kripo-Labor bei Nacht, knapp und spannend, du-Form
+   IDEA: ein Escape-Raum mit vier Schlössern, eins pro Lernziel
+   PICTURE: Schlösser links, Rätselakte rechts, Fallakte als Papier
+   COLOUR/TYPE: Nachtblau, Absperrband-Gelb, Türkis für offen; Space Grotesk + Inter + Plex Mono für Codes
+   LAYOUT: Tablet quer zuerst, unter 820px gestapelt */
+:root{color-scheme:dark;--bg:#0E141B;--panel:#18212B;--line:#2A3643;--line2:#3A4757;--ink:#E8EDF2;--mut:#9AA7B4;--soft:#C9D2DB;--amb:#F2B134;--ok:#4FD1B5;--bad:#FF7A59}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Space Grotesk',sans-serif;margin:0;line-height:1.1;text-wrap:balance}
+.mono{font-family:'IBM Plex Mono',ui-monospace,monospace}
+.lab{font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--mut)}
+button,.btn{font:600 17px Inter,sans-serif;min-height:52px;padding:0 26px;border-radius:10px;border:0;background:var(--amb);color:#0E141B;cursor:pointer}
+button.ghost{background:transparent;border:1px solid var(--line2);color:var(--ink);font-weight:500;font-size:15px}
+button:focus-visible,input:focus-visible,label:focus-within{outline:3px solid #8EC5FF;outline-offset:2px}
+input[type=text]{height:52px;border-radius:8px;border:2px solid var(--line2);background:var(--bg);color:var(--ink);padding:0 14px;font:600 20px 'IBM Plex Mono',monospace;width:100%}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.tape{height:14px;background:repeating-linear-gradient(135deg,var(--amb) 0 22px,var(--bg) 22px 44px)}
+.tape.ok{background:repeating-linear-gradient(135deg,var(--ok) 0 22px,var(--bg) 22px 44px)}
+.wrap{max-width:1240px;margin:0 auto;padding:32px max(4vw,16px) 48px}
+.start{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:36px}
+.rooms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.room{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:10px;background:var(--panel);border:1px solid var(--line);text-align:left;color:var(--ink);font:inherit;min-height:60px}
+.badge{width:36px;height:36px;flex:none;border-radius:8px;display:grid;place-items:center;font:600 15px 'IBM Plex Mono',monospace;background:#232D38;color:#7D8A97}
+.room.open{border-color:var(--amb);cursor:pointer}.room.open .badge{background:var(--amb);color:#0E141B}
+.room.done .badge{background:#1F3A35;color:var(--ok)}
+.sub{font-size:13px;color:var(--mut)}
+.msg{font-size:15px;min-height:22px}.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px max(4vw,16px);border-bottom:1px solid var(--line)}
+.pill{padding:8px 14px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font:500 15px 'IBM Plex Mono',monospace;white-space:nowrap}
+.roomgrid{display:grid;grid-template-columns:320px minmax(0,1fr);gap:26px;max-width:1240px;margin:0 auto;padding:26px max(4vw,16px) 40px}
+.lock{display:flex;gap:14px;align-items:center;padding:14px 16px;border-radius:12px;background:var(--panel);border:2px solid var(--line);width:100%;text-align:left;color:var(--ink);font:inherit;min-height:76px;margin-bottom:10px}
+.lock .ic{width:44px;height:44px;flex:none;border-radius:10px;display:grid;place-items:center;background:#232D38;color:#7D8A97}
+.lock.cur{border-color:var(--amb)}.lock.cur .ic{background:var(--amb);color:#0E141B}
+.lock.open{background:#14231F;border-color:#2E5B50}.lock.open .ic{background:#1F3A35;color:var(--ok)}
+.lock:not(.open){cursor:pointer}
+.q{display:flex;flex-direction:column;gap:18px}
+.q h2{font-size:clamp(20px,2.4vw,26px);font-weight:500;line-height:1.3}
+.opts{display:grid;gap:10px}
+.opt{display:flex;gap:12px;align-items:center;padding:12px 16px;min-height:52px;border-radius:10px;border:1px solid var(--line2);background:var(--bg);cursor:pointer;font-size:16px}
+.opt:has(input:checked){border:2px solid var(--amb)}
+.opt input{width:20px;height:20px;accent-color:var(--amb);flex:none}
+.numrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.numrow input{max-width:220px}
+.unit{font:600 19px 'IBM Plex Mono',monospace;white-space:nowrap}
+.banner{display:flex;gap:16px;align-items:flex-start;padding:16px 20px;border-radius:14px;margin-bottom:18px}
+.banner.bad{background:#2A1A16;border:2px solid var(--bad)}.banner.ok{background:#13261F;border:2px solid var(--ok)}
+.banner b{font-family:'Space Grotesk',sans-serif;font-size:20px;display:block;margin-bottom:4px}
+.banner p{margin:0;font-size:15px;color:#F3D3C9}.banner.ok p{color:#C7EFE4}
+.dots{display:flex;gap:6px;align-items:center}.dots span{width:10px;height:10px;border-radius:50%;background:var(--line2)}
+.tipp{background:var(--bg);border-radius:12px;padding:14px 18px;font-size:15px;color:var(--soft)}
+.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.paper{background:#F1E9D6;color:#1C1A16;border-radius:6px;padding:24px 26px;display:flex;flex-direction:column;gap:14px}
+.paper .lab{color:#5A5244}
+.sus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sus div{border:2px solid #B4472E;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:3px;font-size:13px;color:#5A5244}
+.sus div b{font-size:15px;color:#1C1A16}.sus .st{font-weight:600;color:#8A3320}
+.sus .out{border:2px dashed #8C8473;background:#E4DCC8}.sus .out b{text-decoration:line-through}.sus .out .st,.sus .free .st{color:#2F5D52}
+.sus .free{border-color:#2F5D52}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{padding:10px 14px;border-radius:10px;background:var(--panel);border:1px solid var(--line);text-align:center}
+.stat b{font:600 22px 'IBM Plex Mono',monospace;display:block}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:15px;padding:4px 0;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--ok);flex:none;margin-top:2px}
+.done{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+table.kette{width:100%;border-collapse:collapse;font-size:14px}
+.kette td,.kette th{text-align:left;padding:6px 8px;border-bottom:1px solid #CFC5AE}
+@media(max-width:820px){.start,.roomgrid,.done{grid-template-columns:minmax(0,1fr)}.rooms{grid-template-columns:minmax(0,1fr)}.sus{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script src="daten.js"></script>
+<main id="app" aria-live="polite"><div class="tape"></div><div class="wrap"><h1>EXIT: Tatort Physiklabor</h1><p>Das Spiel wird geladen …</p></div></main>
+<script>
+{
+const ROOMS=[["Glaslabor","Brechung · Totalreflexion"],["Wellenlabor","Welle · Dispersion"],["Kriminallabor","Anwendungen der Optik"],["Laserlabor","Doppelspalt · Gitter"],["Beweisarchiv","Anwendung · Berechnungen"],["UV-Kammer","Elektromagnetisches Spektrum"]];
+const SUS=[["Anna Berger","Glaserin"],["Ben Kühn","Fahrradkurier"],["Clara Neumann","Nachbarin"]];
+const BLOBS=window.EXIT_DATEN;
+const HELP=568479236;
+const KEY="tatort-physiklabor-v1";
+const app=document.getElementById("app");
+const LOCK_C='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const LOCK_O='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.8"/></svg>';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>String(s).toUpperCase().replace(/[^A-Z0-9]/g,"");
+function fnv(s){const b=new TextEncoder().encode(s);let h=2166136261>>>0;for(const x of b){h^=x;h=Math.imul(h,16777619)>>>0}return h||1}
+async function decrypt(blob,code,nr){
+  try{const raw=atob(blob);let x=fnv(norm(code)+"|"+nr);const out=new Uint8Array(raw.length);
+    for(let i=0;i<raw.length;i++){x^=x<<13;x>>>=0;x^=x>>>17;x^=x<<5;x>>>=0;out[i]=raw.charCodeAt(i)^(x&255)}
+    if(out[0]!==0x78)return null;
+    const txt=await new Response(new Blob([out]).stream().pipeThrough(new DecompressionStream("deflate"))).text();
+    const o=JSON.parse(txt);return o&&o.ok===1?o:null}catch(e){return null}}
+let S={name:"",lv:{}};
+try{const t=localStorage.getItem(KEY);if(t)S=Object.assign(S,JSON.parse(t))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const DATA={};
+async function boot(){for(const k in S.lv){const d=await decrypt(BLOBS[k-1],S.lv[k].code,k);if(d)DATA[k]=d}render()}
+let view={v:"start"},msg={t:"",c:""},fb=null,order={};
+function shuffle(a){const b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b}
+function lvState(n){const L=S.lv[n];if(!L.locks)L.locks=DATA[n].locks.map(()=>({open:false,idx:0,res:"",seq:[0].concat(shuffle([1,2,3]))}));return L}
+const doneCount=()=>Object.values(S.lv).filter(l=>l.done).length;
+
+function render(){
+  if(view.v==="start")return renderStart();
+  if(view.v==="room")return renderRoom();
+  if(view.v==="done")return renderDone();
+  if(view.v==="akte")return renderAkte();
+}
+function renderStart(){
+  const rooms=ROOMS.map((r,i)=>{const n=i+1,L=S.lv[n];const st=L&&L.done?"geschafft":L?"geöffnet":"gesperrt";const cls=L&&L.done?"done":L?"open":"";
+    const inner=`<span class="badge">${n}</span><span><span style="font-weight:600;display:block">${r[0]}</span><span class="sub">${r[1]} · ${st}</span></span>`;
+    return L?`<button type="button" class="room ${cls}" data-go="${n}">${inner}</button>`:`<div class="room">${inner}</div>`}).join("");
+  app.innerHTML=`<div class="tape"></div><div class="wrap"><div class="start">
+  <div style="display:flex;flex-direction:column;gap:22px">
+    <div><div class="lab" style="color:var(--amb)">Kripo-Labor · Fall 23:14 · LB 4</div>
+    <h1 style="font-size:clamp(36px,5vw,52px);margin-top:8px">EXIT: Tatort Physiklabor</h1>
+    <p style="color:var(--mut);font-size:17px;max-width:560px;margin:12px 0 0">Einbruch beim Juwelier Steinmann. Knack am Ende jeder Stunde allein die vier Schlösser des Labors und sichere das nächste Indiz für deine Fallakte.</p></div>
+    <div><div class="lab" style="margin-bottom:10px">Ermittlungsräume · ${doneCount()} von 6 geschafft</div><div class="rooms">${rooms}</div></div>
+    <div class="actions"><button type="button" class="ghost" id="akte">Fallakte ansehen</button><button type="button" class="ghost" id="reset">${view.confirm?"Wirklich alles löschen? Nochmal klicken":"Spielstand löschen"}</button></div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:18px">
+    <form class="card" id="cf" style="display:flex;flex-direction:column;gap:14px">
+      <h2 style="font-size:22px">Zugangscode der Stunde</h2>
+      <p style="margin:0;color:var(--mut);font-size:15px">Deine Lehrkraft nennt den Code beim Ziel-Check. Er öffnet den Raum dieser Stunde.</p>
+      <label for="nm" style="font-size:13px;font-weight:600;color:var(--soft)">Dein Name</label>
+      <input type="text" id="nm" autocomplete="off" value="${esc(S.name)}" style="font:500 17px Inter,sans-serif;margin-top:-8px">
+      <label for="code" style="font-size:13px;font-weight:600;color:var(--soft)">Code</label>
+      <input type="text" id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" style="margin-top:-8px;height:64px;font-size:26px;letter-spacing:.12em;color:var(--amb);border-color:var(--amb)">
+      <div class="msg ${msg.c}" id="msg">${esc(msg.t)}</div>
+      <button type="submit">Raum betreten</button>
+    </form>
+  </div></div></div>`;
+  msg={t:"",c:""};
+  document.getElementById("nm").oninput=e=>{S.name=e.target.value;save()};
+  document.getElementById("cf").onsubmit=async e=>{e.preventDefault();const c=document.getElementById("code").value;
+    if(!norm(c)){msg={t:"Bitte gib den Code ein.",c:"bad"};return render()}
+    for(let n=1;n<=6;n++){const d=await decrypt(BLOBS[n-1],c,n);if(d){DATA[n]=d;if(!S.lv[n])S.lv[n]={code:norm(c)};save();view={v:S.lv[n].done?"done":"room",n};fb=null;return render()}}
+    msg={t:"Dieser Code öffnet keinen Raum. Prüfe die Schreibweise.",c:"bad"};render()};
+  app.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{const n=+b.dataset.go;view={v:S.lv[n].done?"done":"room",n};fb=null;render()});
+  document.getElementById("akte").onclick=()=>{view={v:"akte"};render()};
+  document.getElementById("reset").onclick=()=>{if(view.confirm){S={name:"",lv:{}};for(const k in DATA)delete DATA[k];save();view={v:"start"}}else view={v:"start",confirm:true};render()};
+}
+function header(n,L){const open=L.locks.filter(l=>l.open).length;
+  return `<div class="top"><div><div class="lab" style="color:var(--amb)">Level ${n} · ${ROOMS[n-1][0]} · Einheit ${n}</div><h1 style="font-size:clamp(22px,2.6vw,28px);margin-top:4px">${esc(DATA[n].frage)}</h1></div>
+  <div class="actions"><span class="mono sub" style="font-size:15px">${esc(S.name||"Ermittler/in")}</span><span class="pill">${open} / 4 offen</span><button type="button" class="ghost" id="home">Zur Übersicht</button></div></div>`}
+function curLock(L){if(view.k!=null&&!L.locks[view.k].open)return view.k;const i=L.locks.findIndex(l=>!l.open);return i<0?0:i}
+function renderRoom(){
+  const n=view.n,D=DATA[n],L=lvState(n);
+  if(L.locks.every(l=>l.open)){L.done=true;save();view={v:"done",n};return render()}
+  const k=curLock(L);view.k=k;const lk=L.locks[k],Z=D.locks[k];
+  const locks=D.locks.map((z,i)=>{const s=L.locks[i];const cls=s.open?"open":i===k?"cur":"";
+    return `<button type="button" class="lock ${cls}" data-k="${i}" ${s.open?"disabled":""}><span class="ic">${s.open?LOCK_O:LOCK_C}</span><span><span style="font-weight:600;display:block">Schloss ${i+1}${s.open?" · offen":i===k?" · jetzt":""}</span><span class="sub" style="line-height:1.4;display:block">${esc(z.ziel)}</span></span></button>`}).join("");
+  let body;
+  if(lk.idx>=4){
+    body=`<div class="banner bad"><div><b>Alle vier Proben passen nicht.</b><p>Melde dich bei deiner Lehrkraft. Sie kann das Schloss mit dir gemeinsam öffnen. Oder schau in deinen Hefter und starte die Proben neu.</p></div></div>
+    <div class="tipp"><span class="lab">Aus der Laborakte</span><br>${esc(Z.tipp)}</div>
+    <form id="hf" class="card" style="background:var(--bg);display:flex;flex-direction:column;gap:10px"><label for="hc" style="font-weight:600">Freigabe durch die Lehrkraft</label>
+    <input type="text" id="hc" autocomplete="off"><div class="msg bad">${esc(msg.t)}</div><div class="actions"><button type="submit">Schloss freigeben</button><button type="button" class="ghost" id="again">Proben neu starten</button></div></form>`;
+    msg={t:"",c:""};
+  }else{
+    const qi=lk.seq[lk.idx],Q=Z.fragen[qi],oid=n+"-"+k+"-"+qi;
+    if(!order[oid])order[oid]=shuffle(Q.o?Q.o.map((_,i)=>i):[]);
+    let inp;
+    if(Q.t==="num")inp=`<label for="ans" style="font-size:14px;font-weight:600;color:var(--soft)">Deine Antwort</label><div class="numrow"><input type="text" id="ans" inputmode="decimal" autocomplete="off"><span class="unit">${esc(Q.u)}</span></div><div class="sub">Komma oder Punkt geht beide. Runde sinnvoll.</div>`;
+    else{const ty=Q.t==="multi"?"checkbox":"radio";inp=`<fieldset style="border:0;margin:0;padding:0"><legend class="sub" style="margin-bottom:10px">${Q.t==="multi"?"Wähle alle richtigen Antworten.":"Wähle eine Antwort."}</legend><div class="opts">${order[oid].map(i=>`<label class="opt"><input type="${ty}" name="o" value="${i}">${esc(Q.o[i])}</label>`).join("")}</div></fieldset>`}
+    const dots=[0,1,2,3].map(i=>`<span style="background:${i<lk.idx?"var(--bad)":i===lk.idx?"var(--amb)":""}"></span>`).join("");
+    const ban=fb?`<div class="banner ${fb.ok?"ok":"bad"}" role="status"><div><b>${fb.ok?fb.title:"Schloss "+(k+1)+" klemmt. Das Labor schickt dir eine neue Probe."}</b><p>${esc(fb.text)}</p></div></div>`:"";
+    body=`${ban}<form class="q" id="qf"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><span class="lab" style="color:var(--amb)">Schloss ${k+1} · Lernziel ${k+1} · ${lk.idx?"neue Frage":"Frage 1"}</span><span class="dots sub">Frage ${lk.idx+1} von 4 ${dots}</span></div>
+    <h2>${esc(Q.q)}</h2>${inp}
+    <div id="tp"></div>
+    <div class="actions"><button type="submit">Schloss öffnen</button><button type="button" class="ghost" id="tip">Tipp aus der Laborakte</button></div></form>`;
+  }
+  app.innerHTML=header(n,L)+`<div class="roomgrid"><div><div class="lab" style="margin-bottom:12px">Schlösser = Lernziele</div>${locks}</div><div class="card" style="padding:26px 30px">${body}</div></div>`;
+  document.getElementById("home").onclick=()=>{view={v:"start"};fb=null;render()};
+  app.querySelectorAll(".lock[data-k]").forEach(b=>b.onclick=()=>{view.k=+b.dataset.k;fb=null;render()});
+  const tip=document.getElementById("tip");if(tip)tip.onclick=()=>{document.getElementById("tp").innerHTML=`<div class="tipp"><span class="lab">Aus der Laborakte</span><br>${esc(Z.tipp)}</div>`;lk.tip=true};
+  const qf=document.getElementById("qf");if(qf)qf.onsubmit=e=>{e.preventDefault();check(n,k)};
+  const hf=document.getElementById("hf");if(hf){hf.onsubmit=e=>{e.preventDefault();if(fnv(norm(document.getElementById("hc").value))===HELP){openLock(n,k,"help")}else{msg={t:"Diese Freigabe stimmt nicht.",c:"bad"};render()}};
+    document.getElementById("again").onclick=()=>{lk.idx=0;lk.retry=true;save();fb=null;render()}}
+}
+function parseNums(s){s=String(s).replace(/[°\s]/g,"").replace(/km\/s|nm|µm|cm|m|s|hz/gi,"");const out=[];
+  const t=/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)?s.replace(/\./g,"").replace(",","."):null;const d=s.replace(",",".");
+  for(const v of [d,t])if(v&&/^-?\d*\.?\d+(e-?\d+)?$/i.test(v))out.push(parseFloat(v));return out}
+function check(n,k){
+  const L=S.lv[n],lk=L.locks[k],Q=DATA[n].locks[k].fragen[lk.seq[lk.idx]];let ok=false;
+  if(Q.t==="num"){const xs=parseNums(document.getElementById("ans").value);if(!xs.length){fb={ok:true,title:"Bitte eine Zahl eingeben.",text:"Gib nur den Zahlenwert ein, die Einheit steht schon dahinter."};return render()}
+    ok=xs.some(x=>Q.abs!=null?Math.abs(x-Q.v)<=Q.abs:Math.abs(x-Q.v)<=Q.tol*Math.abs(Q.v))}
+  else{const sel=[...app.querySelectorAll('input[name="o"]:checked')].map(i=>+i.value).sort();if(!sel.length){fb={ok:true,title:"Wähle zuerst eine Antwort.",text:"Dann kannst du das Schloss öffnen."};return render()}
+    const want=Q.t==="multi"?Q.a.slice().sort():[Q.a];ok=sel.length===want.length&&sel.every((v,i)=>v===want[i])}
+  if(ok){openLock(n,k,lk.retry?"help":lk.idx===0?"first":"new");return}
+  lk.idx++;save();
+  fb={ok:false,text:"Deine Antwort passt nicht. "+DATA[n].locks[k].tipp};render();
+}
+function openLock(n,k,res){const L=S.lv[n],lk=L.locks[k];lk.open=true;lk.res=res;save();
+  const left=L.locks.filter(l=>!l.open).length;fb=left?{ok:true,title:"Schloss "+(k+1)+" ist offen.",text:"Noch "+left+(left===1?" Schloss":" Schlösser")+" bis zum Indiz."}:null;view.k=null;render()}
+function susHTML(st){return `<div class="sus">${SUS.map((p,i)=>{const s=st[i][0];const cls=s==="ausgeschlossen"?"out":(s==="entlastet"||s==="kaum verdächtig")?"free":"";return `<div class="${cls}"><b>${p[0]}</b><span>${p[1]}</span><span class="st">${esc(s)}</span><span>${esc(st[i][1])}</span></div>`}).join("")}</div>`}
+function renderDone(){
+  const n=view.n,D=DATA[n],L=lvState(n);
+  const c={first:0,new:0,help:0};L.locks.forEach(l=>c[l.res]=(c[l.res]||0)+1);
+  if(!L.self)L.self=[false,false,false,false];
+  const nx=n<6?`<div class="card"><div class="lab">Nächste Stunde</div><div style="font-weight:600;margin-top:6px">Raum ${n+1} · ${ROOMS[n][0]}</div><div class="sub" style="font-size:14px;margin-top:4px">Den Code gibt es im nächsten Ziel-Check.</div></div>`:"";
+  const kette=D.kette?`<div class="lab" style="margin-top:6px">Fall gelöst: die Indizienkette</div><table class="kette"><tr><th>Indiz</th><th>Physik</th><th>Ergebnis</th></tr>${D.kette.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join("")}</table>`:"";
+  app.innerHTML=`<div class="tape ok"></div><div class="wrap" style="display:flex;flex-direction:column;gap:22px">
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap"><div><div class="lab" style="color:var(--ok)">Level ${n} geschafft · 4 / 4 Schlösser offen</div><h1 style="font-size:clamp(30px,4vw,44px);margin-top:6px">Indiz ${n} gesichert</h1></div>
+  <div class="stats"><div class="stat"><b>${c.first}</b><span class="sub">beim 1. Versuch</span></div><div class="stat"><b>${c.new}</b><span class="sub">mit neuer Frage</span></div><div class="stat"><b>${c.help}</b><span class="sub">mit Hilfe</span></div></div></div>
+  <div class="done"><div class="paper"><div class="lab" style="display:flex;justify-content:space-between"><span>Fallakte · Juwelier Steinmann</span><span>Indiz ${n} / 6</span></div>
+  <p style="margin:0;font-size:17px;line-height:1.55">${esc(D.indiz)}</p>${susHTML(D.status)}${kette}</div>
+  <div style="display:flex;flex-direction:column;gap:14px"><div class="card"><div class="lab">Schätz dich ein</div><p style="margin:6px 0 8px;font-size:14px;color:var(--soft)">Hake ab, was du sicher kannst.</p>
+  ${D.locks.map((z,i)=>`<label class="chk"><input type="checkbox" data-s="${i}" ${L.self[i]?"checked":""}>${esc(z.ziel)}</label>`).join("")}</div>${nx}
+  <button type="button" id="home">Zurück zur Übersicht</button></div></div></div>`;
+  app.querySelectorAll("[data-s]").forEach(b=>b.onchange=()=>{L.self[+b.dataset.s]=b.checked;save()});
+  document.getElementById("home").onclick=()=>{view={v:"start"};render()};
+}
+function renderAkte(){
+  const ns=Object.keys(S.lv).map(Number).filter(n=>S.lv[n].done&&DATA[n]).sort((a,b)=>a-b);
+  const last=ns.length?DATA[ns[ns.length-1]].status:null;
+  app.innerHTML=`<div class="tape"></div><div class="wrap" style="display:flex;flex-direction:column;gap:20px">
+  <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-end"><h1 style="font-size:clamp(30px,4vw,44px)">Deine Fallakte</h1><button type="button" class="ghost" id="home">Zur Übersicht</button></div>
+  <div class="paper"><div class="lab">Juwelier Steinmann · ${ns.length} von 6 Indizien</div>
+  ${ns.length?ns.map(n=>`<div><b>Indiz ${n} · ${ROOMS[n-1][0]}</b><p style="margin:4px 0 0">${esc(DATA[n].indiz)}</p></div>`).join(""):`<p style="margin:0">Noch leer. Knack den ersten Raum, dann landet hier dein erstes Indiz.</p>`}
+  ${last?`<div class="lab" style="margin-top:6px">Stand der Verdächtigen</div>`+susHTML(last):""}</div></div>`;
+  document.getElementById("home").onclick=()=>{view={v:"start"};render()};
+}
+boot();
+}
+</script>
+</body>
+</html>
