@@ -20,7 +20,8 @@ function startLevel(lv){
 function buildLevel(lv, save){
   const level = LEVELS.find(l => l.id === lv);
   G = { level, stations: [], parts: [], paused: true, mistakes: 0, used: {}, curTask: null, collected: [], inv: [], placed: [], sel: null, selObj: null,
-        potion: false, potionUsed: false, enemy: null, throwFx: null, time: 0, streak: 0, bonus: 0, expert: false };
+        potion: false, potionUsed: false, enemy: null, throwFx: null, time: 0, streak: 0, bonus: 0, expert: false,
+        bossHp: BOSS_HP, hearts: PLAYER_HEARTS, bossCd: 3, invul: 0, defeatPending: false };
   setupBlockDefs(); BDEF[B.BONUS] = { side: T.marker, top: T.marker, bottom: T.marker };
   const w = genWorld(level); Object.assign(G, w);
   G.stations.forEach(s => s.kind = "main");
@@ -50,11 +51,13 @@ function updateHUD(){
   if (got < n) goal = `Laborteile: <b>${got}/${n}</b>` + (G.placed.length ? ` · aufgestellt: ${G.placed.length}` : "");
   else if (G.inv.length) goal = `<b>Richte dein Labor ein:</b> noch ${G.inv.length} Teil${G.inv.length > 1 ? "e" : ""} aufstellen`;
   else if (!G.potion && !G.potionUsed) goal = "<b>Labor komplett!</b> Braue den Trank am Braukessel.";
-  else if (G.potion) goal = `Wirf den <b>${esc(G.level.potion.name)}</b> auf den ${esc(G.level.enemy.name)}!`;
+  else if (G.potion && G.bossHp > 0) goal = `<b>Kampf!</b> Tippe ${derG("akk")} an und beantworte Fragen. Weich seinen Geschossen aus!`;
+  else if (G.potion) goal = `${derG()} ist geschwächt – wirf den <b>${esc(G.level.potion.name)}</b>!`;
   else goal = "<b>Level geschafft!</b>";
   const dots = "●".repeat(Math.min(G.streak, STREAK_NEED)) + "○".repeat(Math.max(0, STREAK_NEED - G.streak));
   const extra = G.expert ? `<span style="color:#ffd23a;font-weight:800">★ Expertentrank gebraut</span>` : `Serie <span style="color:#ffd23a;font-weight:800">${dots}</span> · Expertenzutaten <span style="color:#ffd23a;font-weight:800">${G.bonus}/${BONUS_NEED}</span>`;
-  $("lvlinfo").innerHTML = `Level ${G.level.id} · ${esc(G.level.title)}<br>${goal}<br>${extra}`;
+  const fight = G.enemy && G.enemy.active && !G.enemy.gone ? `<br>${esc(G.level.enemy.name)} <span style="color:#ff6b6b;font-weight:800;letter-spacing:1px">${"■".repeat(G.bossHp)}${"□".repeat(Math.max(0, BOSS_HP - G.bossHp))}</span> · Du <span style="color:#ff6b6b;font-weight:800">${"♥".repeat(Math.max(0, G.hearts))}${"♡".repeat(Math.max(0, PLAYER_HEARTS - G.hearts))}</span>` : "";
+  $("lvlinfo").innerHTML = `Level ${G.level.id} · ${esc(G.level.title)}<br>${goal}<br>${extra}${fight}`;
 }
 function buildHotbar(){
   const hb = $("hotbar"); hb.innerHTML = "";
@@ -131,7 +134,7 @@ function handleTap(cx, cy){
   // Gegner
   if (G.potion && G.enemy.active && !G.enemy.dying){
     const te = raySphere(ray.o, ray.d, [G.enemy.x, G.enemy.y, G.enemy.z], 1.9);
-    if (te !== null && (!hit || te < hit.t)){ if (dist(G.enemy.x, G.enemy.z) < 14) throwPotion(); else toast("Geh näher an den " + esc(G.level.enemy.name) + " heran."); return; }
+    if (te !== null && (!hit || te < hit.t)){ if (dist(G.enemy.x, G.enemy.z) < 14) (G.bossHp > 0 ? bossQuestion() : throwPotion()); else toast("Geh näher an " + derG("akk") + " heran."); return; }
   }
   if (!hit) return;
   // Gerät aufstellen
@@ -178,7 +181,7 @@ function updateInteraction(){
   if (st && st.d < 3.5 && Math.abs(p.y - st.s.y) < 2.5) act = { label: st.s.kind === "bonus" ? "Expertenaufgabe" : "Aufgabe lösen", fn: () => openAny(st.s) };
   const dc = Math.hypot(CX + 0.5 - p.x, CZ + 0.5 - p.z);
   if (!act && dc < 3 && G.sel === null && ((!G.potionUsed && !G.potion) || expertReady())) act = { label: expertReady() && (G.potion || G.potionUsed) ? "Expertentrank brauen" : labReady() ? "Trank brauen" : "Braukessel", fn: cauldronAct };
-  if (!act && G.potion && G.enemy.active){ const de = Math.hypot(G.enemy.x - p.x, G.enemy.z - p.z); if (de < 12) act = { label: "Trank werfen!", fn: throwPotion }; }
+  if (!act && G.potion && G.enemy.active){ const de = Math.hypot(G.enemy.x - p.x, G.enemy.z - p.z); if (de < 12) act = G.bossHp > 0 ? { label: "Angreifen: Frage!", fn: bossQuestion } : { label: "Trank werfen!", fn: throwPotion }; }
   if (act){ b.textContent = act.label; b.onclick = () => { if (!G.paused) act.fn(); }; b.classList.remove("hidden"); } else b.classList.add("hidden");
   // Wegweiser
   let tx, tz, txt;
@@ -197,6 +200,10 @@ function updateInteraction(){
 // ======================================================================
 B.BONUS = 14;
 const STREAK_NEED = 3, BONUS_NEED = 2, EXPERT_COLOR = "#ffc531";
+const BOSS_HP = 5, PLAYER_HEARTS = 3;
+// Artikel für den Gegner (der/das/die), damit die Sätze stimmen
+const GENUS = { "Kabelwirrwarr": "n", "Pendelphantom": "n", "Rauschwolke": "f" };
+function derG(c){ const g = GENUS[G.level.enemy.name] || "m"; const a = { m: ["Der", "den"], n: ["Das", "das"], f: ["Die", "die"] }[g]; return (c === "akk" ? a[1] : a[0]) + " " + esc(G.level.enemy.name); }
 function expertReady(){ return !G.expert && G.bonus >= BONUS_NEED && labReady(); }
 function canEarnBonus(){ return !G.expert && G.bonus + G.stations.filter(s => s.kind === "bonus" && !s.done).length < BONUS_NEED; }
 function streakHit(ok){
@@ -274,7 +281,8 @@ function saveGame(){
     done: G.stations.filter(s => s.kind === "main").map(s => s.done),
     extras: G.stations.filter(s => s.kind !== "main" && !s.done).map(s => ({ kind: s.kind, x: s.x, y: s.y, z: s.z, task: s.task })),
     collected: G.collected, inv: G.inv, placed: G.placed.map(o => ({ task: o.task, x: o.x, z: o.z, rot: o.rot })),
-    used: G.used, mistakes: G.mistakes, streak: G.streak, bonus: G.bonus, expert: G.expert, potion: G.potion, potionUsed: G.potionUsed };
+    used: G.used, mistakes: G.mistakes, streak: G.streak, bonus: G.bonus, expert: G.expert, potion: G.potion, potionUsed: G.potionUsed,
+    bossHp: G.bossHp, hearts: G.hearts };
   try { localStorage.setItem(saveKey(G.level.id), JSON.stringify(data)); } catch (e) {}
 }
 function loadSave(lv){
@@ -292,7 +300,7 @@ function applySave(s){
   s.placed.forEach(o => { G.placed.push(Object.assign({}, o)); setB(o.x, LH + 1, o.z, B.PLACED); setB(o.x, LH + 2, o.z, B.PLACED); });
   (s.extras || []).forEach(e => addExtra(e.kind, e.x, e.y, e.z, e.task));
   if (G.expert) Player.expert[G.level.id] = true;
-  if (G.potion) G.enemy.active = true;
+  if (G.potion){ startBoss(); G.bossHp = s.bossHp > 0 ? s.bossHp : BOSS_HP; G.hearts = s.hearts > 0 ? s.hearts : PLAYER_HEARTS; }
   if (G.potionUsed){ G.enemy.gone = true; G.enemy.active = false; }
 }
 
@@ -307,7 +315,7 @@ function pickVariant(key, item){
     free = vs.length > 1 ? all.filter(i => i !== last) : all;
   }
   const j = free[Math.floor(Math.random() * free.length)]; used.push(j);
-  return Object.assign({ title: item.title }, vs[j]);
+  return Object.assign({ title: item.title }, vs[j].gen ? vs[j].gen() : vs[j]); // gen(): Aufgabe mit neuen Zufallszahlen
 }
 function openStation(s){
   const item = G.level.tasks[s.task], tk = Object.assign(pickVariant("s" + s.task, item), { part: item.part });
@@ -326,16 +334,78 @@ function openBrew(){
     <div class="actions"><button class="btn" onclick="closeModal()">Später</button><button class="btn green" id="bBrewGo">Brauen beginnen</button></div>`);
   $("bBrewGo").onclick = function next(){
     if (i >= fin.steps.length){
-      G.potion = true; buildHotbar(); updateHUD(); burst(CX + 0.5, LH + 2, CZ + 0.5, G.level.potion.color, 40);
-      G.enemy.active = true;
-      closeModal(); toast(`Du hast den ${esc(G.level.potion.name)} gebraut!<br>Der ${esc(G.level.enemy.name)} kommt näher … Tippe ihn an!`, 4000);
+      G.potion = true; burst(CX + 0.5, LH + 2, CZ + 0.5, G.level.potion.color, 40);
+      startBoss(); buildHotbar(); updateHUD();
+      closeModal(); toast(`Du hast den ${esc(G.level.potion.name)} gebraut!<br>${derG()} greift an! Geh hin und tippe ihn an – jede richtige Antwort kostet ein Leben.`, 5000);
       return;
     }
     const st = pickVariant("f" + i, fin.steps[i]);
     runTask(st, `Brau-Schritt ${i + 1} von ${fin.steps.length}`, () => { i++; next(); }, null, true, next);
   };
 }
+// ======================================================================
+//  Bosskampf: Fragen schwächen den Gegner, der Gegner wirft Geschosse
+// ======================================================================
+function startBoss(){
+  G.enemy.active = true; G.bossHp = BOSS_HP; G.hearts = PLAYER_HEARTS; G.bossCd = 3; G.invul = 0; G.defeatPending = false;
+}
+function bossQuestion(){
+  if (!G.potion || G.bossHp <= 0) return;
+  hideObjBar();
+  const i = Math.floor(Math.random() * G.level.tasks.length);
+  const tk = pickVariant("s" + i, G.level.tasks[i]);
+  const name = G.level.enemy.name;
+  runTask(tk, `Kampf gegen ${derG("akk")} · noch ${G.bossHp} Leben`, () => {
+    G.bossHp--; const e = G.enemy;
+    burst(e.x, e.y, e.z, G.level.potion.color, 40); e.y += 1.5; G.bossCd = Math.max(G.bossCd, 2.5);
+    updateHUD();
+    toast(G.bossHp > 0 ? `Treffer! ${derG()} hat noch ${G.bossHp} Leben.` : `${derG()} ist geschwächt!<br>Wirf jetzt den ${esc(G.level.potion.name)}!`, 3500);
+  }, `<b>Treffer!</b> ${derG()} verliert ein Leben.`, false, null,
+  { onFail: () => playerHit(), failTitle: `${derG()} nutzt deinen Fehler und trifft dich (−1 ♥). `, failMsg: "Lies die Beispiellösung – dann greif wieder an!" });
+}
+function playerHit(){
+  if (G.hearts <= 0) return;
+  G.hearts--; G.invul = 1.5;
+  burst(G.p.x, G.p.ry + 1.2, G.p.z, "#ff4d4d", 24);
+  updateHUD();
+  if (G.hearts <= 0) G.defeatPending = true;
+  else if (!G.paused) toast(`Getroffen! Noch ${G.hearts} ♥`, 1800);
+}
+function bossUpdate(dt){
+  const e = G.enemy, p = G.p;
+  if (G.invul > 0) G.invul -= dt;
+  if (G.defeatPending && !G.paused){ bossDefeat(); return; }
+  if (!e.active || e.dying || e.gone || !(G.bossHp > 0) || G.paused) return;
+  // Geschosse treffen?
+  G.parts.forEach(q => {
+    if (!q.shot || q.life <= 0) return;
+    if (Math.hypot(q.x - p.x, q.y - (p.ry + 0.9), q.z - p.z) < 0.85 && G.invul <= 0){ q.life = 0; playerHit(); }
+    else if (q.life < 0.05 && !q.popped){ q.popped = true; burst(q.x, q.y, q.z, G.level.enemy.color, 6); }
+  });
+  // neues Geschoss
+  G.bossCd -= dt;
+  const d = Math.hypot(e.x - p.x, e.z - p.z);
+  if (G.bossCd <= 0 && d < 24){
+    G.bossCd = 4 + Math.random() * 2.5;
+    const T = 1.5, tx = p.x, ty = p.ry + 0.9, tz = p.z;
+    G.parts.push({ shot: true, x: e.x, y: e.y, z: e.z, vx: (tx - e.x) / T, vy: (ty - e.y + 0.5 * 12 * T * T) / T, vz: (tz - e.z) / T,
+      s: 0.5, r: 0, life: T + 0.25, c: tint(G.level.enemy.color) });
+  }
+}
+function bossDefeat(){
+  G.defeatPending = false;
+  G.parts = G.parts.filter(q => !q.shot);
+  G.potion = false; G.enemy.active = false;
+  Object.assign(G.enemy, { x: CX + 0.5, y: LH + 9, z: CZ - 19 });
+  G.bossHp = BOSS_HP; G.hearts = PLAYER_HEARTS;
+  resetPlayer(); buildHotbar(); updateHUD(); saveGame();
+  showModal(`<span class="tag" style="background:#c0392b">Besiegt</span><h2>${derG()} war stärker …</h2>
+    <p class="q" style="font-weight:400">Du hast alle Herzen verloren und bist zurück in deinem Labor. Dein Trank ist dabei zerbrochen.</p>
+    <p>Braue den <b>${esc(G.level.potion.name)}</b> am Braukessel neu und versuche es noch einmal. Tipp: Bleib in Bewegung, dann treffen dich die Geschosse seltener.</p>
+    <div class="actions"><button class="btn green" onclick="closeModal()">Zurück ins Labor</button></div>`);
+}
 function throwPotion(){
+  if (G.bossHp > 0){ bossQuestion(); return; }
   if (!G.potion) return;
   const p = G.p; G.potion = false; buildHotbar();
   G.throwFx = { x: p.x, y: p.y + 1.6, z: p.z, sx: p.x, sy: p.y + 1.6, sz: p.z, t: 0 };
@@ -343,6 +413,7 @@ function throwPotion(){
 }
 function updateFx(dt){
   G.parts.forEach(q => { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vy -= 12 * dt; q.r += dt * 4; q.life -= dt; });
+  bossUpdate(dt);
   G.parts = G.parts.filter(q => q.life > 0);
   const e = G.enemy;
   if (e.active && !e.dying){
@@ -360,7 +431,7 @@ function levelDone(){
   const lv = G.level.id, code = makeCode(Player.name, lv);
   Player.done[lv] = true; Player.codes[lv] = code;
   showModal(`<span class="tag">Geschafft!</span><h2>Level ${lv} abgeschlossen</h2>
-    <p class="q" style="font-weight:400">Der ${esc(G.level.enemy.name)} hat sich aufgelöst – dein ${esc(G.level.potion.name)} hat gewirkt!</p>
+    <p class="q" style="font-weight:400">${derG()} hat sich aufgelöst – dein ${esc(G.level.potion.name)} hat gewirkt!</p>
     <p>Fehlversuche in diesem Level: <b>${G.mistakes}</b></p>
     <div class="px" style="background:#fff;text-align:center;padding:14px;margin:10px 0"><div class="small">Dein Level-Code</div><div class="code" style="font-size:34px">${code}</div><div class="small">gilt für: ${esc(Player.name)}</div></div>
     ${G.expert ? expertBox() : ""}
@@ -395,6 +466,20 @@ function chartSVG(c){
 }
 function tableHTML(t){ return `<table class="dt"><tr>${t.head.map(h => `<th>${esc(h)}</th>`).join("")}</tr>${t.rows.map(r => `<tr>${r.map((v, i) => i ? `<td>${esc(v)}</td>` : `<th>${esc(v)}</th>`).join("")}</tr>`).join("")}</table>`; }
 
+// Beispiellösung: die richtige Antwort vollständig, bei Rechenaufgaben mit Lösungsweg
+function solutionHTML(tk){
+  const li = a => a.map(x => `<li>${esc(x)}</li>`).join("");
+  let h = "";
+  if (tk.type === "mc") h = `<p><b>Richtige Antwort:</b> ${esc(tk.options[tk.correct])}</p>`;
+  if (tk.type === "multi") h = `<p><b>Richtig sind:</b></p><ul>${li(tk.correct.map(i => tk.options[i]))}</ul>`;
+  if (tk.type === "order") h = `<p><b>Richtige Reihenfolge:</b></p><ol>${li(tk.items)}</ol>`;
+  if (tk.type === "cloze"){ let t = esc(tk.text); tk.gaps.forEach((g, k) => { t = t.replace(`{${k}}`, `<b><u>${esc(g[tk.answers[k]])}</u></b>`); }); h = `<p>${t}</p>`; }
+  if (tk.type === "match") h = `<table class="dt">${tk.items.map((it, i) => `<tr><td style="text-align:left">${esc(it)}</td><th>${esc(tk.categories[tk.answers[i]])}</th></tr>`).join("")}</table>`;
+  if (tk.type === "num") h = `${tk.steps ? `<p><b>Lösungsweg:</b></p><ol>${li(tk.steps)}</ol>` : ""}<p><b>Ergebnis:</b> ${fmt(+(+tk.answer).toFixed(6))} ${esc(tk.unit)}</p>`;
+  else if (tk.steps) h += `<ol>${li(tk.steps)}</ol>`;
+  const why = tk.type === "num" && tk.steps ? "" : `<p style="margin:6px 0 0"><b>Warum?</b> ${esc(tk.explain)}</p>`; // beim Lösungsweg steckt das Warum in den Schritten
+  return `<div class="fb" style="background:#eaf3ff;border:3px solid #2b6cb0"><b>Beispiellösung</b>${h}${why}</div>`;
+}
 function runTask(tk, tag, onSuccess, reward, isBrew, onRetry, opts = {}){
   G.paused = true; G.curTask = tk;
   const card = $("modalCard");
@@ -422,8 +507,9 @@ function runTask(tk, tag, onSuccess, reward, isBrew, onRetry, opts = {}){
     area.querySelectorAll("button,input,select").forEach(e => e.disabled = true);
     if (tk.type === "mc") area.querySelectorAll(".opt").forEach(x => { if (+x.dataset.i === tk.correct) x.classList.add("ok"); });
     if (tk.type === "multi") area.querySelectorAll(".opt").forEach(x => { if (tk.correct.includes(+x.dataset.i)) x.classList.add("ok"); });
-    fb.innerHTML = `<div class="fb bad"><b>Noch nicht ganz${isBrew ? "" : " – dafür gibt es noch kein Laborteil"}.</b> ${extra}<br>Tipp: ${esc(tk.hint)}<br><b>Erklärung:</b> ${esc(tk.explain)}</div>
-      <p class="small">${opts.failMsg || "Lies die Erklärung genau. Danach bekommst du eine neue Frage zum gleichen Thema."}${hadStreak && !opts.noStreak ? " Deine Serie beginnt von vorn." : ""}</p>`;
+    fb.innerHTML = `<div class="fb bad"><b>Noch nicht ganz${opts.failTitle ? "" : isBrew ? "" : " – dafür gibt es noch kein Laborteil"}.</b> ${opts.failTitle || ""}${extra}</div>
+      ${solutionHTML(tk)}
+      <p class="small">${opts.failMsg || "Lies die Beispiellösung genau. Danach bekommst du eine neue Frage zum gleichen Thema."}${hadStreak && !opts.noStreak ? " Deine Serie beginnt von vorn." : ""}</p>`;
     act.innerHTML = "";
     if (onRetry){
       btn(isBrew ? "Brauen unterbrechen" : "Später", "", () => closeModal());
