@@ -65,6 +65,12 @@ function genWorld(level, floors = []){
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) hm[(z + dz) * W + x + dx] = h;
     land.push({ x, z, y: h + 1, done: false });
   }
+  // Umgebung der Blöcke abflachen, damit kein Hügel sie verdeckt (Plattformen anderer Blöcke und das Seeufer bleiben)
+  const keep = new Set(); land.forEach(s => { for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) keep.add((s.z + dz) * W + s.x + dx); });
+  land.forEach(s => { for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++){
+    const k = Math.max(Math.abs(dx), Math.abs(dz)), x = s.x + dx, z = s.z + dz, i = z * W + x;
+    if (k < 2 || keep.has(i) || lakeD(x, z) < LAKE_R + 2.5 || x < 0 || z < 0 || x >= W || z >= D) continue;
+    hm[i] = Math.min(hm[i], s.y - 1 + (k - 2)); } });
   const stations = [];
   land.forEach((s, i) => stations.push(i < n ? Object.assign(s, { kind: "main", task: i }) : Object.assign(s, { kind: "zutat", task: -1, zi: i - n, uw: false })));
   for (let i = 0; i < uw; i++){
