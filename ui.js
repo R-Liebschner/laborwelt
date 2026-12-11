@@ -4,14 +4,16 @@
 // ======================================================================
 const REACH = 7; // so nah muss man zum Antippen an Blöcken sein (in Blöcken)
 function labReady(){ return G.collected.length === G.level.tasks.length && G.inv.length === 0; }
+function zutLeft(){ return G.stations.filter(s => s.kind === "zutat" && !s.done).length; }
+function brewReady(){ return labReady() && zutLeft() === 0; }
 function inLab(x, z){ return Math.abs(x - CX) <= LAB_R && Math.abs(z - CZ) <= LAB_R; }
 
 function startLevel(lv){
-  const save = loadSave(lv);
+  const save = loadSave(lv), l0 = LEVELS.find(l => l.id === lv);
   if (save && hasProgress(save)){
     G = null;
     showModal(`<span class="tag">Gespeicherter Stand</span><h2>Level ${lv}</h2>
-      <p class="q" style="font-weight:400">Auf diesem Gerät ist ein Zwischenstand von <b>${esc(Player.name)}</b> gespeichert: ${save.collected.length} von ${save.n} Laborteilen${save.potionUsed ? ", Level geschafft" : ""}${save.expert ? ", Expertentrank gebraut" : ""}.</p>
+      <p class="q" style="font-weight:400">Auf diesem Gerät ist ein Zwischenstand von <b>${esc(Player.name)}</b> gespeichert: ${save.collected.length} von ${l0.tasks.length} Laborteilen${save.potionUsed ? ", Level geschafft" : ""}${save.expert ? ", Expertentrank gebraut" : ""}.</p>
       <div class="actions"><button class="btn" id="bFresh">Neu beginnen</button><button class="btn green" id="bResume">Weiterspielen</button></div>`);
     $("bResume").onclick = () => buildLevel(lv, save);
     $("bFresh").onclick = () => { clearSave(lv); buildLevel(lv, null); };
@@ -21,10 +23,9 @@ function buildLevel(lv, save){
   const level = LEVELS.find(l => l.id === lv);
   G = { level, stations: [], parts: [], paused: true, mistakes: 0, used: {}, curTask: null, collected: [], inv: [], placed: [], sel: null, selObj: null,
         potion: false, potionUsed: false, enemy: null, throwFx: null, time: 0, streak: 0, bonus: 0, expert: false,
-        bossHp: BOSS_HP, hearts: PLAYER_HEARTS, bossCd: 3, invul: 0, defeatPending: false };
+        bossHp: BOSS_HP, hearts: maxHearts(), bossCd: 3, invul: 0, defeatPending: false, shield: false, air: maxAir(), underwater: false, decor: [] };
   setupBlockDefs(); BDEF[B.BONUS] = { side: T.marker, top: T.marker, bottom: T.marker };
-  const w = genWorld(level); Object.assign(G, w);
-  G.stations.forEach(s => s.kind = "main");
+  const w = genWorld(level, floorData(lv)); Object.assign(G, w);
   uploadAtlas(buildAtlas(level.theme, level.potion.color, level.enemy.color));
   G.enemy = { x: CX + 0.5, y: LH + 9, z: CZ - 19, gone: false, dying: 0, active: false };
   if (save) applySave(save);
@@ -40,7 +41,9 @@ function buildLevel(lv, save){
   }
   showModal(`<span class="tag">${esc(level.klasse)}</span><h2>Level ${level.id}: ${esc(level.title)}</h2>
     <p class="q" style="font-weight:400">${esc(level.intro)}</p>
-    <p class="small"><b>So geht’s:</b> Tippe einen Aufgabenblock an, wenn du nah genug dran bist. Neue Laborteile landen unten in deiner Leiste: Tippe ein Teil an und dann auf einen freien Platz in deinem Labor. Aufgestellte Geräte kannst du antippen, um sie zu drehen oder wieder aufzuheben. Erst wenn alles aufgestellt ist, kannst du brauen.</p>
+    <p class="small"><b>So geht’s:</b> Tippe einen lila Aufgabenblock an, wenn du nah genug dran bist. Neue Laborteile landen unten in deiner Leiste: Tippe ein Teil an und dann auf einen freien Platz in deinem Labor. Aufgestellte Geräte kannst du antippen, um sie zu drehen oder wieder aufzuheben. An den türkisen Blöcken findest du <b>Trankzutaten</b> – ${zutCount(level) - 3} an Land und 3 unten im See. Erst wenn alles aufgestellt und gesammelt ist, kannst du brauen.</p>
+    <p class="small"><b>Tauchen:</b> Im Wasser sinkst du langsam. ⤒ gedrückt halten = nach oben schwimmen, kurz antippen = kräftiger Schwimmzug. Achte auf deine Luft!</p>
+    ${G.floors ? `<p class="small"><b>Dein Labor wächst:</b> Es hat jetzt ${G.floors + 1} Etagen. Über die Treppe außen kommst du zu deinen Geräten aus den früheren Leveln.</p>` : ""}
     <p class="small"><b>Expertentrank:</b> Beantworte ${STREAK_NEED} Fragen hintereinander richtig – dann erscheint ein goldener Expertenblock mit einer schwereren Aufgabe. Mit ${BONUS_NEED} Expertenzutaten braust du den Expertentrank. Sind alle Aufgabenblöcke gelöst, erscheinen neue Übungsblöcke, damit du weiter eine Serie sammeln kannst.</p>
     <p class="small"><b>Steuerung:</b> Links tippen und ziehen = laufen. Rechts wischen = umschauen. ⤒ = springen. Der gelbe Pfeil oben zeigt dir den Weg. Am Computer: WASD, Maus ziehen, klicken, Leertaste.</p>
     <div class="actions"><button class="btn purple" onclick="openBook('K')">Kompetenzen ansehen</button><button class="btn green" onclick="closeModal()">Los geht’s!</button></div>`);
@@ -48,15 +51,16 @@ function buildLevel(lv, save){
 function updateHUD(){
   const n = G.level.tasks.length, got = G.collected.length;
   let goal;
-  if (got < n) goal = `Laborteile: <b>${got}/${n}</b>` + (G.placed.length ? ` · aufgestellt: ${G.placed.length}` : "");
+  const zs = G.stations.filter(s => s.kind === "zutat"), zg = zs.filter(s => s.done).length;
+  if (got < n || zg < zs.length) goal = `Laborteile: <b>${got}/${n}</b> · Zutaten: <b>${zg}/${zs.length}</b>` + (G.inv.length ? ` · noch ${G.inv.length} aufstellen` : "");
   else if (G.inv.length) goal = `<b>Richte dein Labor ein:</b> noch ${G.inv.length} Teil${G.inv.length > 1 ? "e" : ""} aufstellen`;
-  else if (!G.potion && !G.potionUsed) goal = "<b>Labor komplett!</b> Braue den Trank am Braukessel.";
+  else if (!G.potion && !G.potionUsed) goal = "<b>Alles gesammelt!</b> Braue den Trank am Braukessel.";
   else if (G.potion && G.bossHp > 0) goal = `<b>Kampf!</b> Tippe ${derG("akk")} an und beantworte Fragen. Weich seinen Geschossen aus!`;
   else if (G.potion) goal = `${derG()} ist geschwächt – wirf den <b>${esc(G.level.potion.name)}</b>!`;
   else goal = "<b>Level geschafft!</b>";
   const dots = "●".repeat(Math.min(G.streak, STREAK_NEED)) + "○".repeat(Math.max(0, STREAK_NEED - G.streak));
   const extra = G.expert ? `<span style="color:#ffd23a;font-weight:800">★ Expertentrank gebraut</span>` : `Serie <span style="color:#ffd23a;font-weight:800">${dots}</span> · Expertenzutaten <span style="color:#ffd23a;font-weight:800">${G.bonus}/${BONUS_NEED}</span>`;
-  const fight = G.enemy && G.enemy.active && !G.enemy.gone ? `<br>${esc(G.level.enemy.name)} <span style="color:#ff6b6b;font-weight:800;letter-spacing:1px">${"■".repeat(G.bossHp)}${"□".repeat(Math.max(0, BOSS_HP - G.bossHp))}</span> · Du <span style="color:#ff6b6b;font-weight:800">${"♥".repeat(Math.max(0, G.hearts))}${"♡".repeat(Math.max(0, PLAYER_HEARTS - G.hearts))}</span>` : "";
+  const fight = G.enemy && G.enemy.active && !G.enemy.gone ? `<br>${esc(G.level.enemy.name)} <span style="color:#ff6b6b;font-weight:800;letter-spacing:1px">${"■".repeat(G.bossHp)}${"□".repeat(Math.max(0, BOSS_HP - G.bossHp))}</span> · Du <span style="color:#ff6b6b;font-weight:800">${"♥".repeat(Math.max(0, G.hearts))}${"♡".repeat(Math.max(0, maxHearts() - G.hearts))}</span>` : "";
   $("lvlinfo").innerHTML = `Level ${G.level.id} · ${esc(G.level.title)}<br>${goal}<br>${extra}${fight}`;
 }
 function buildHotbar(){
@@ -100,10 +104,11 @@ function placeAt(x, z){
   G.placed.push({ task: i, x, z, rot });
   setB(x, LH + 1, z, B.PLACED); setB(x, LH + 2, z, B.PLACED);
   G.inv = G.inv.filter(k => k !== i); G.sel = null;
-  if (labReady()) buildWorldMesh();
+  if (brewReady()) buildWorldMesh();
   burst(x + 0.5, LH + 1.5, z + 0.5, "#7b4fd6", 14);
   buildHotbar(); updateHUD();
-  if (labReady()) toast("Dein Labor ist eingerichtet!<br>Geh zum Braukessel und braue den Trank.", 3500);
+  if (brewReady()) toast("Dein Labor ist eingerichtet!<br>Geh zum Braukessel und braue den Trank.", 3500);
+  else if (labReady() && G.collected.length === G.level.tasks.length) toast(`Dein Labor ist eingerichtet!<br>Sammle noch ${zutLeft()} Trankzutat${zutLeft() > 1 ? "en" : ""}.`, 3500);
   saveGame();
 }
 function showObjBar(o){
@@ -140,6 +145,7 @@ function handleTap(cx, cy){
   // Gerät aufstellen
   if (G.sel !== null){
     if (hit.id === B.PLACED){ toast("Dieser Platz ist schon belegt."); return; }
+    if (hit.y > LH + 1){ toast("Neue Geräte stellst du im Erdgeschoss deines Labors auf."); return; }
     let x = hit.x, z = hit.z;
     if (!(hit.n[1] === 1 && hit.y === LH)) { x += hit.n[0]; z += hit.n[2]; }
     placeAt(x, z); return;
@@ -150,17 +156,20 @@ function handleTap(cx, cy){
     return;
   }
   hideObjBar();
-  if (hit.id === B.STATION || hit.id === B.BONUS){
+  if (hit.id === B.STATION || hit.id === B.BONUS || hit.id === B.ZUTAT){
     const s = G.stations.find(q => q.x === hit.x && q.z === hit.z && q.y === hit.y);
-    if (s && !s.done){ if (dist(s.x + 0.5, s.z + 0.5) <= REACH) openAny(s); else toast(`Geh näher an den ${s.kind === "bonus" ? "Expertenblock" : "Aufgabenblock"} heran (noch ${Math.round(dist(s.x + 0.5, s.z + 0.5) - REACH + 1)} m).`); }
+    if (s && !s.done){ if (dist(s.x + 0.5, s.z + 0.5) <= REACH) openAny(s); else toast(`Geh näher an den ${s.kind === "bonus" ? "Expertenblock" : s.kind === "zutat" ? "Zutatenblock" : "Aufgabenblock"} heran (noch ${Math.round(dist(s.x + 0.5, s.z + 0.5) - REACH + 1)} m).`); }
     return;
   }
   if (hit.id === B.DONE){ toast("Diese Aufgabe hast du schon gelöst."); return; }
+  if (hit.id === B.DECOR){ toast("Dieses Gerät stammt aus einem früheren Level."); return; }
   if (hit.id === B.CAULDRON){ if (dist(CX + 0.5, CZ + 0.5) <= REACH) cauldronAct(); else toast("Geh näher an den Braukessel heran."); return; }
 }
 function cauldronAct(){
   const missing = G.level.tasks.length - G.collected.length;
-  if (missing) toast(`Dir fehlen noch ${missing} Laborteil${missing > 1 ? "e" : ""}.`);
+  const zm = zutLeft();
+  if (missing) toast(`Dir fehlen noch ${missing} Laborteil${missing > 1 ? "e" : ""}` + (zm ? ` und ${zm} Trankzutat${zm > 1 ? "en" : ""}.` : "."));
+  else if (zm) toast(`Dir fehlen noch ${zm} Trankzutat${zm > 1 ? "en" : ""}.<br>Einige liegen unten im See – tauch hin!`, 3500);
   else if (G.inv.length) toast(`Richte zuerst dein Labor ein: Stelle noch ${G.inv.length} Teil${G.inv.length > 1 ? "e" : ""} aus deiner Leiste auf.`, 3200);
   else if (!G.potion && !G.potionUsed) openBrew();
   else if (expertReady()) brewExpert();
@@ -178,15 +187,15 @@ function updateInteraction(){
   const p = G.p, b = $("bAct");
   let act = null;
   const st = nearest();
-  if (st && st.d < 3.5 && Math.abs(p.y - st.s.y) < 2.5) act = { label: st.s.kind === "bonus" ? "Expertenaufgabe" : "Aufgabe lösen", fn: () => openAny(st.s) };
+  if (st && st.d < 3.5 && Math.abs(p.y - st.s.y) < 2.5) act = { label: st.s.kind === "bonus" ? "Expertenaufgabe" : st.s.kind === "zutat" ? "Zutat sammeln" : "Aufgabe lösen", fn: () => openAny(st.s) };
   const dc = Math.hypot(CX + 0.5 - p.x, CZ + 0.5 - p.z);
-  if (!act && dc < 3 && G.sel === null && ((!G.potionUsed && !G.potion) || expertReady())) act = { label: expertReady() && (G.potion || G.potionUsed) ? "Expertentrank brauen" : labReady() ? "Trank brauen" : "Braukessel", fn: cauldronAct };
+  if (!act && dc < 3 && Math.abs(p.y - LH - 1) < 1 && G.sel === null && ((!G.potionUsed && !G.potion) || expertReady())) act = { label: expertReady() && (G.potion || G.potionUsed) ? "Expertentrank brauen" : brewReady() ? "Trank brauen" : "Braukessel", fn: cauldronAct };
   if (!act && G.potion && G.enemy.active){ const de = Math.hypot(G.enemy.x - p.x, G.enemy.z - p.z); if (de < 12) act = G.bossHp > 0 ? { label: "Angreifen: Frage!", fn: bossQuestion } : { label: "Trank werfen!", fn: throwPotion }; }
   if (act){ b.textContent = act.label; b.onclick = () => { if (!G.paused) act.fn(); }; b.classList.remove("hidden"); } else b.classList.add("hidden");
   // Wegweiser
   let tx, tz, txt;
   if (expertReady() && G.potionUsed){ tx = CX + 0.5; tz = CZ + 0.5; txt = `Expertentrank brauen · ${Math.round(dc)} m`; }
-  else if (st){ tx = st.x; tz = st.z; txt = `${st.s.kind === "bonus" ? "★ Expertenblock" : st.s.kind === "practice" ? "Übungsblock" : "Aufgabenblock"} · ${Math.round(st.d)} m`; }
+  else if (st){ tx = st.x; tz = st.z; txt = `${st.s.kind === "bonus" ? "★ Expertenblock" : st.s.kind === "practice" ? "Übungsblock" : st.s.kind === "zutat" ? (st.s.uw ? "Zutat im See" : "Trankzutat") : "Aufgabenblock"} · ${Math.round(st.d)} m`; }
   else if (G.inv.length){ tx = CX + 0.5; tz = CZ + 0.5; txt = `Labor einrichten · ${G.inv.length} Teil${G.inv.length > 1 ? "e" : ""}`; }
   else if (!G.potion && !G.potionUsed){ tx = CX + 0.5; tz = CZ + 0.5; txt = `Braukessel · ${Math.round(dc)} m`; }
   else if (G.potion){ tx = G.enemy.x; tz = G.enemy.z; txt = `${G.level.enemy.name} · ${Math.round(Math.hypot(tx - p.x, tz - p.z))} m`; }
@@ -194,6 +203,21 @@ function updateInteraction(){
     const ang = Math.atan2(tx - p.x, tz - p.z) - G.cam.yaw;
     $("arrow").style.transform = `rotate(${-ang * 180 / Math.PI}deg)`; $("ctext").textContent = txt; $("compass").classList.remove("hidden");
   } else $("compass").classList.add("hidden");
+  // Luftanzeige
+  const ma = maxAir(), air = $("air");
+  if (G.underwater || G.air < ma - 0.05){
+    const k = Math.max(0, Math.ceil(G.air / ma * 10));
+    air.textContent = "Luft " + "●".repeat(k) + "○".repeat(10 - k);
+    air.classList.toggle("low", G.air < ma * 0.3); air.classList.remove("hidden");
+  } else air.classList.add("hidden");
+}
+function surfacePlayer(){ // Luft aufgebraucht: zurück ans Ufer
+  const lk = G.lake, dx = CX + 0.5 - lk.x, dz = CZ + 0.5 - lk.z, l = Math.hypot(dx, dz);
+  const x = lk.x + dx / l * (LAKE_R + 1.6), z = lk.z + dz / l * (LAKE_R + 1.6);
+  let y = H - 1; while (y > 0 && getB(x, y, z) === B.AIR) y--;
+  Object.assign(G.p, { x, z, y: y + 1, ry: y + 1, vy: 0 });
+  G.air = maxAir(); G.underwater = false;
+  toast("Puh – die Luft ist ausgegangen!<br>Du bist zurück am Ufer. Tauch wieder, wenn du bereit bist.", 3800);
 }
 // ======================================================================
 //  Differenzierung: Serie, Übungsblöcke, Expertenblöcke, Expertentrank
@@ -201,6 +225,42 @@ function updateInteraction(){
 B.BONUS = 14;
 const STREAK_NEED = 3, BONUS_NEED = 2, EXPERT_COLOR = "#ffc531";
 const BOSS_HP = 5, PLAYER_HEARTS = 3;
+const ZUT_LAND = ["Glühmoos", "Funkenkristall", "Nebelblüte", "Sternsalz", "Mondtau", "Blitzbeere"];
+const ZUT_UW = ["Leuchtalge", "Perlmuschel", "Tiefseekristall"];
+// Ausrüstung: nach jedem geschafften Level 1 von 3 zur Wahl. Aussehen + kleiner Vorteil.
+const ITEMS = {
+  flossen:   { name: "Schwimmflossen",     icon: "🩴", desc: "Du schwimmst und tauchst viel schneller." },
+  flasche:   { name: "Sauerstoffflasche",  icon: "🫧", desc: "Du kannst doppelt so lange tauchen." },
+  helm:      { name: "Laborhelm",          icon: "⛑️", desc: "+1 Herz im Kampf gegen den Endgegner." },
+  schuhe:    { name: "Sprintschuhe",       icon: "👟", desc: "Du läufst schneller." },
+  stiefel:   { name: "Sprungstiefel",      icon: "🥾", desc: "Du springst höher." },
+  lampe:     { name: "Stirnlampe",         icon: "🔦", desc: "Unter Wasser siehst du viel weiter." },
+  notizbuch: { name: "Forscher-Notizbuch", icon: "📓", desc: "Bei jeder Frage kannst du dir einen Tipp ansehen." },
+  armband:   { name: "Schutzarmband",      icon: "🛡️", desc: "Wehrt im Kampf den ersten Treffer ab." }
+};
+function hasItem(id){ return !!(Player.items && Player.items.includes(id)); }
+function maxAir(){ return hasItem("flasche") ? 30 : 15; }
+function maxHearts(){ return PLAYER_HEARTS + (hasItem("helm") ? 1 : 0); }
+const LOOK_DEFAULT = { skin: "#e8b48e", hair: "kurz", hairColor: "#5a3a22", pants: "#2d3d6b" };
+function playerLook(){ return Object.assign({}, LOOK_DEFAULT, Player.look || {}); }
+function profKey(){ return "laborwelt:profil:" + normName(Player.name || "gast"); }
+function loadProfile(){
+  let p = null; try { p = JSON.parse(localStorage.getItem(profKey()) || "null"); } catch (e) {}
+  Player.look = p && p.look ? p.look : null; Player.items = p && p.items ? p.items.filter(id => ITEMS[id]) : []; Player.rewards = p && p.rewards ? p.rewards : {};
+}
+function saveProfile(){ try { localStorage.setItem(profKey(), JSON.stringify({ look: Player.look, items: Player.items, rewards: Player.rewards })); } catch (e) {} }
+// Etagen: für jedes geschaffte frühere Level eine, mit den Geräten so, wie sie damals aufgestellt waren
+function floorData(lv){
+  return LEVELS.filter(l => l.id < lv && (Player.teacher || Player.done[l.id])).map(l => {
+    let placed = null;
+    try {
+      const s = JSON.parse(localStorage.getItem(saveKey(l.id)) || "null");
+      if (s && s.placed && s.placed.length){ const o0 = s.v === 2 ? CX : 22; // ältere Speicherstände: Labormitte lag bei 22
+        placed = s.placed.map(o => ({ task: o.task, dx: o.x - o0, dz: o.z - o0, rot: o.rot })).filter(o => Math.abs(o.dx) <= 4 && Math.abs(o.dz) <= 4 && (o.dx || o.dz) && o.task < l.tasks.length); }
+    } catch (e) {}
+    return { id: l.id, tiles: l.tasks.map(t => t.part.tile), color: l.potion.color, placed };
+  });
+}
 // Artikel für den Gegner (der/das/die), damit die Sätze stimmen
 const GENUS = { "Kabelwirrwarr": "n", "Pendelphantom": "n", "Rauschwolke": "f" };
 function derG(c){ const g = GENUS[G.level.enemy.name] || "m"; const a = { m: ["Der", "den"], n: ["Das", "das"], f: ["Die", "die"] }[g]; return (c === "akk" ? a[1] : a[0]) + " " + esc(G.level.enemy.name); }
@@ -222,9 +282,10 @@ function ensureChance(){ // Sind alle Blöcke gelöst, erscheint ein neuer Übun
 }
 function spawnExtra(kind){
   for (let k = 0; k < 400; k++){
-    const a = Math.random() * Math.PI * 2, r = 7.5 + Math.random() * 7;
+    const a = Math.random() * Math.PI * 2, r = 10 + Math.random() * 12;
     const x = Math.floor(CX + 0.5 + Math.sin(a) * r), z = Math.floor(CZ + 0.5 + Math.cos(a) * r);
-    if (x < 2 || z < 2 || x >= W - 2 || z >= D - 2 || Math.max(Math.abs(x - CX), Math.abs(z - CZ)) <= 6) continue;
+    if (x < 2 || z < 2 || x >= W - 2 || z >= D - 2 || Math.max(Math.abs(x - CX), Math.abs(z - CZ)) <= 8) continue;
+    if (Math.hypot(x + 0.5 - G.lake.x, z + 0.5 - G.lake.z) < LAKE_R + 2) continue;
     if (G.stations.some(s => Math.hypot(s.x - x, s.z - z) < 3)) continue;
     let y = H - 1; while (y > 0 && getB(x, y, z) === B.AIR) y--;
     const top = getB(x, y, z);
@@ -237,7 +298,18 @@ function spawnExtra(kind){
 }
 function addExtra(kind, x, y, z, task){ setB(x, y, z, kind === "bonus" ? B.BONUS : B.STATION); G.stations.push({ x, y, z, task, kind, done: false }); }
 function removeExtra(s){ s.done = true; setB(s.x, s.y, s.z, B.AIR); G.stations = G.stations.filter(q => q !== s); buildWorldMesh(); }
-function openAny(s){ if (s.kind === "main") openStation(s); else openExtra(s); }
+function openAny(s){ if (s.kind === "main") openStation(s); else if (s.kind === "zutat") openZutat(s); else openExtra(s); }
+function openZutat(s){
+  hideObjBar();
+  const i = Math.floor(Math.random() * G.level.tasks.length), tk = pickVariant("s" + i, G.level.tasks[i]);
+  const name = s.uw ? ZUT_UW[s.zi % ZUT_UW.length] : ZUT_LAND[s.zi % ZUT_LAND.length];
+  runTask(tk, `${s.uw ? "Zutat im See" : "Trankzutat"}: ${name}`, () => {
+    s.done = true; setB(s.x, s.y, s.z, B.DONE); buildWorldMesh(); updateHUD();
+    burst(s.x + 0.5, s.y + 1, s.z + 0.5, "#5fe3c0");
+    const left = zutLeft();
+    toast(`Zutat gefunden: ${esc(name)}!<br>` + (left ? `Noch ${left} Zutat${left > 1 ? "en" : ""}.` : "Alle Trankzutaten gesammelt!"), 3200);
+  }, `Belohnung: <b>${esc(name)}</b>`, false, () => openZutat(s));
+}
 function openExtra(s){
   hideObjBar();
   if (s.kind === "practice"){
@@ -277,9 +349,10 @@ function brewExpert(){
 function saveKey(lv){ return "laborwelt:" + normName(Player.name || "gast") + ":" + lv; }
 function saveGame(){
   if (!G || !G.level) return;
-  const data = { v: 1, n: G.level.tasks.length,
-    done: G.stations.filter(s => s.kind === "main").map(s => s.done),
-    extras: G.stations.filter(s => s.kind !== "main" && !s.done).map(s => ({ kind: s.kind, x: s.x, y: s.y, z: s.z, task: s.task })),
+  const fixed = G.stations.filter(s => s.kind === "main" || s.kind === "zutat");
+  const data = { v: 2, n: fixed.length,
+    done: fixed.map(s => s.done),
+    extras: G.stations.filter(s => (s.kind === "bonus" || s.kind === "practice") && !s.done).map(s => ({ kind: s.kind, x: s.x, y: s.y, z: s.z, task: s.task })),
     collected: G.collected, inv: G.inv, placed: G.placed.map(o => ({ task: o.task, x: o.x, z: o.z, rot: o.rot })),
     used: G.used, mistakes: G.mistakes, streak: G.streak, bonus: G.bonus, expert: G.expert, potion: G.potion, potionUsed: G.potionUsed,
     bossHp: G.bossHp, hearts: G.hearts };
@@ -288,7 +361,7 @@ function saveGame(){
 function loadSave(lv){
   try {
     const s = JSON.parse(localStorage.getItem(saveKey(lv)) || "null"), l = LEVELS.find(x => x.id === lv);
-    return s && s.v === 1 && l && s.n === l.tasks.length ? s : null;
+    return s && s.v === 2 && l && s.n === l.tasks.length + zutCount(l) ? s : null;
   } catch (e) { return null; }
 }
 function clearSave(lv){ try { localStorage.removeItem(saveKey(lv)); } catch (e) {} }
@@ -300,7 +373,7 @@ function applySave(s){
   s.placed.forEach(o => { G.placed.push(Object.assign({}, o)); setB(o.x, LH + 1, o.z, B.PLACED); setB(o.x, LH + 2, o.z, B.PLACED); });
   (s.extras || []).forEach(e => addExtra(e.kind, e.x, e.y, e.z, e.task));
   if (G.expert) Player.expert[G.level.id] = true;
-  if (G.potion){ startBoss(); G.bossHp = s.bossHp > 0 ? s.bossHp : BOSS_HP; G.hearts = s.hearts > 0 ? s.hearts : PLAYER_HEARTS; }
+  if (G.potion){ startBoss(); G.bossHp = s.bossHp > 0 ? s.bossHp : BOSS_HP; G.hearts = s.hearts > 0 ? Math.min(s.hearts, maxHearts()) : maxHearts(); }
   if (G.potionUsed){ G.enemy.gone = true; G.enemy.active = false; }
 }
 
@@ -347,7 +420,7 @@ function openBrew(){
 //  Bosskampf: Fragen schwächen den Gegner, der Gegner wirft Geschosse
 // ======================================================================
 function startBoss(){
-  G.enemy.active = true; G.bossHp = BOSS_HP; G.hearts = PLAYER_HEARTS; G.bossCd = 3; G.invul = 0; G.defeatPending = false;
+  G.enemy.active = true; G.bossHp = BOSS_HP; G.hearts = maxHearts(); G.bossCd = 3; G.invul = 0; G.defeatPending = false; G.shield = hasItem("armband");
 }
 function bossQuestion(){
   if (!G.potion || G.bossHp <= 0) return;
@@ -365,6 +438,7 @@ function bossQuestion(){
 }
 function playerHit(){
   if (G.hearts <= 0) return;
+  if (G.shield){ G.shield = false; G.invul = 1.5; burst(G.p.x, G.p.ry + 1.2, G.p.z, "#ffd23a", 20); if (!G.paused) toast("Dein Schutzarmband hat den Treffer abgewehrt!", 2200); return; }
   G.hearts--; G.invul = 1.5;
   burst(G.p.x, G.p.ry + 1.2, G.p.z, "#ff4d4d", 24);
   updateHUD();
@@ -397,7 +471,7 @@ function bossDefeat(){
   G.parts = G.parts.filter(q => !q.shot);
   G.potion = false; G.enemy.active = false;
   Object.assign(G.enemy, { x: CX + 0.5, y: LH + 9, z: CZ - 19 });
-  G.bossHp = BOSS_HP; G.hearts = PLAYER_HEARTS;
+  G.bossHp = BOSS_HP; G.hearts = maxHearts(); G.air = maxAir();
   resetPlayer(); buildHotbar(); updateHUD(); saveGame();
   showModal(`<span class="tag" style="background:#c0392b">Besiegt</span><h2>${derG()} war stärker …</h2>
     <p class="q" style="font-weight:400">Du hast alle Herzen verloren und bist zurück in deinem Labor. Dein Trank ist dabei zerbrochen.</p>
@@ -412,7 +486,7 @@ function throwPotion(){
   $("bAct").classList.add("hidden");
 }
 function updateFx(dt){
-  G.parts.forEach(q => { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vy -= 12 * dt; q.r += dt * 4; q.life -= dt; });
+  G.parts.forEach(q => { q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; if (!q.float) q.vy -= 12 * dt; q.r += dt * 4; q.life -= dt; });
   bossUpdate(dt);
   G.parts = G.parts.filter(q => q.life > 0);
   const e = G.enemy;
@@ -436,8 +510,30 @@ function levelDone(){
     <div class="px" style="background:#fff;text-align:center;padding:14px;margin:10px 0"><div class="small">Dein Level-Code</div><div class="code" style="font-size:34px">${code}</div><div class="small">gilt für: ${esc(Player.name)}</div></div>
     ${G.expert ? expertBox() : ""}
     <p class="small">Schreib dir den Code auf oder mach ein Foto. Damit kannst du auf jedem iPad weiterspielen, und deine Lehrkraft sieht, dass du das Level geschafft hast.</p>
+    ${rewardHTML(lv)}
     ${G.expert ? "" : `<p class="small"><b>Noch eine Herausforderung?</b> Bleib im Level und sammle ${BONUS_NEED} Expertenzutaten (du hast ${G.bonus}). Dann braust du den Expertentrank und bekommst einen Expertencode.</p>`}
     <div class="actions">${G.expert ? "" : `<button class="btn" onclick="closeModal()">Weiterspielen: Expertentrank</button>`}<button class="btn green" onclick="toLevels()">Zur Levelauswahl</button></div>`);
+  bindReward(lv);
+}
+// --- Belohnung: 1 von 3 Ausrüstungsteilen (pro Level einmal, Auswahl bleibt für den Namen gleich) ---
+function rewardOffer(lv){
+  if (Player.rewards[lv]) return null;
+  const pool = Object.keys(ITEMS).filter(id => !hasItem(id)); if (!pool.length) return null;
+  return shuffle(pool, mulberry(fnv(normName(Player.name) + ":" + lv))).slice(0, 3);
+}
+function itemCard(id, cls = "", tag = "div"){ const it = ITEMS[id]; return `<${tag} class="item ${cls}" data-item="${id}"><span class="ic">${it.icon}</span><b>${esc(it.name)}</b><span class="small">${esc(it.desc)}</span></${tag}>`; }
+function rewardHTML(lv){
+  const off = rewardOffer(lv); if (!off) return "";
+  return `<div id="rewBox"><h3 style="margin:12px 0 6px">Belohnung: Such dir ein Ausrüstungsteil aus!</h3><div class="items">${off.map(id => itemCard(id, "", "button")).join("")}</div></div>`;
+}
+function bindReward(lv){
+  const box = $("rewBox"); if (!box) return;
+  box.querySelectorAll("[data-item]").forEach(b => b.onclick = () => {
+    const id = b.dataset.item; if (Player.rewards[lv]) return;
+    Player.rewards[lv] = id; Player.items.push(id); saveProfile();
+    box.innerHTML = `<h3 style="margin:12px 0 6px">Neue Ausrüstung!</h3><div class="items">${itemCard(id, "sel")}</div><p class="small">Du trägst es ab jetzt in jedem Level. Unter „Meine Figur“ siehst du deine ganze Ausrüstung.</p>`;
+    if (G){ updateHUD(); }
+  });
 }
 
 // ======================================================================
@@ -565,6 +661,7 @@ function runTask(tk, tag, onSuccess, reward, isBrew, onRetry, opts = {}){
     };
   }
   btn("Abbrechen", "", () => closeModal());
+  if (hasItem("notizbuch") && tk.hint) btn("Tipp 📓", "purple", () => { fb.innerHTML = `<div class="fb" style="background:#efe6ff;border:3px solid #7b4fd6"><b>Tipp aus deinem Forscher-Notizbuch:</b> ${esc(tk.hint)}</div>`; });
   if (check) btn("Prüfen", "blue", () => check());
 }
 
@@ -590,7 +687,7 @@ function openBook(sel){
 }
 function closeBook(){ $("bookModal").classList.add("hidden"); if (G && $("modal").classList.contains("hidden")) G.paused = false; }
 
-const Player = { name: "", done: {}, codes: {}, expert: {}, teacher: false };
+const Player = { name: "", done: {}, codes: {}, expert: {}, teacher: false, look: null, items: [], rewards: {} };
 function maxUnlocked(){ if (Player.teacher) return 12; let m = 6; LEVELS.forEach(l => { if (Player.done[l.id]) m = Math.max(m, l.id + 1); }); return Math.min(12, m); }
 function toLevels(){
   closeModal(); hideObjBar(); $("hud").classList.add("hidden"); G = null;
@@ -608,7 +705,7 @@ function toLevels(){
 function login(){
   const name = $("inName").value.trim().replace(/\s+/g, " ");
   const codes = $("inCodes").value.trim();
-  if (fnv(codes.toUpperCase().replace(/\s/g, "")) === LEHRKRAFT_HASH){ Player.name = name || "Lehrkraft"; Player.teacher = true; Player.done = {}; Player.codes = {}; Player.expert = {}; toLevels(); return; }
+  if (fnv(codes.toUpperCase().replace(/\s/g, "")) === LEHRKRAFT_HASH){ Player.name = name || "Lehrkraft"; Player.teacher = true; Player.done = {}; Player.codes = {}; Player.expert = {}; loadProfile(); toLevels(); return; }
   if (name.length < 3 || !/\s/.test(name)){ $("startMsg").textContent = "Bitte gib deinen Vor- und Nachnamen ein."; return; }
   const ex = {}; let ebad = 0;
   const rest = codes.toUpperCase().replace(/E(\d{1,2})-([A-Z0-9]{4})/g, m => { const l = +m.match(/E(\d{1,2})/)[1]; if (makeExpertCode(name, l) === m) ex[l] = true; else ebad++; return " "; });
@@ -616,12 +713,58 @@ function login(){
   Player.name = name; Player.teacher = false; Player.done = r.done; Player.codes = {}; Player.expert = ex;
   Object.keys(r.done).forEach(l => Player.codes[l] = makeCode(name, +l));
   if (r.bad){ $("startMsg").textContent = `${r.bad} Code(s) passen nicht zu diesem Namen. Prüfe die Schreibweise.`; if (!Object.keys(r.done).length) return; }
-  toLevels();
+  loadProfile();
+  if (!Player.look) openCharacter(true); else toLevels();
+}
+// ======================================================================
+//  Charakter-Editor
+// ======================================================================
+const SKINS = ["#f3d2b5", "#e8b48e", "#c98e62", "#8d5a3b", "#5e3a24"];
+const HAIRS = [["kurz", "Kurz"], ["lang", "Lang"], ["zopf", "Zopf"], ["dutt", "Dutt"]];
+const HAIRCOL = ["#2b1b10", "#5a3a22", "#a8642c", "#e3c16f", "#c0392b", "#7b4fd6"];
+const PANTS = ["#2d3d6b", "#3f7a3a", "#7a2d4a", "#4a4a4a", "#b0702a"];
+function openCharacter(first){
+  const L = playerLook();
+  const sw = (key, arr) => arr.map(c => `<button class="sw ${L[key] === c ? "sel" : ""}" data-k="${key}" data-v="${c}" style="background:${c}" aria-label="Farbe"></button>`).join("");
+  showModal(`<span class="tag">Deine Figur</span><h2>${first ? "Gestalte deine Forscherfigur" : "Meine Figur"}</h2>
+    <div class="charwrap"><canvas id="charPrev" width="96" height="168"></canvas><div style="flex:1;min-width:240px">
+      <label>Hautfarbe</label><div class="sws">${sw("skin", SKINS)}</div>
+      <label>Frisur</label><div class="sws">${HAIRS.map(([v, n]) => `<button class="btn sm ${L.hair === v ? "blue" : ""}" data-k="hair" data-v="${v}">${n}</button>`).join("")}</div>
+      <label>Haarfarbe</label><div class="sws">${sw("hairColor", HAIRCOL)}</div>
+      <label>Hosenfarbe</label><div class="sws">${sw("pants", PANTS)}</div>
+    </div></div>
+    <h3 style="margin:14px 0 6px">Deine Ausrüstung</h3>
+    ${Player.items.length ? `<div class="items">${Player.items.map(id => itemCard(id)).join("")}</div>` : `<p class="small">Noch keine. Nach jedem geschafften Level darfst du dir ein Ausrüstungsteil aussuchen.</p>`}
+    <p class="small">Figur und Ausrüstung werden auf diesem Gerät unter deinem Namen gespeichert.</p>
+    <div class="actions"><button class="btn green" id="bCharOk">${first ? "Fertig – los geht’s!" : "Fertig"}</button></div>`);
+  $("modalCard").querySelectorAll("[data-k]").forEach(b => b.onclick = () => { L[b.dataset.k] = b.dataset.v; Player.look = L; saveProfile(); const sc = $("modalCard").scrollTop; openCharacter(first); $("modalCard").scrollTop = sc; });
+  drawCharPreview($("charPrev"), L);
+  $("bCharOk").onclick = () => { Player.look = L; saveProfile(); toLevels(); };
+}
+function drawCharPreview(cv, L){ // Vorderansicht in Pixeln (16 × 28 Einheiten)
+  const g = cv.getContext("2d"), u = 6, R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x * u, y * u, w * u, h * u); };
+  g.clearRect(0, 0, cv.width, cv.height);
+  if (L.hair === "lang") R(3, 4, 10, 10, L.hairColor);
+  if (L.hair === "zopf") R(12, 6, 2, 8, L.hairColor);
+  if (L.hair === "dutt") R(6, 0, 4, 2, L.hairColor);
+  if (hasItem("flasche")) R(13, 11, 2, 6, "#9aa3ad");
+  R(4, 2, 8, 8, L.skin); R(4, 2, 8, 2, L.hairColor); R(4, 4, 1, 3, L.hairColor); R(11, 4, 1, 3, L.hairColor);
+  R(5.5, 5.5, 2, 1.2, "#fff"); R(8.5, 5.5, 2, 1.2, "#fff"); R(6.3, 5.5, 1.2, 1.2, "#3b2a1a"); R(9.3, 5.5, 1.2, 1.2, "#3b2a1a"); R(6.8, 8, 2.4, 0.6, "#a0523a");
+  if (hasItem("helm")){ R(3.5, 1, 9, 2, "#ffd23a"); R(3, 2.6, 10, 0.6, "#e0b020"); }
+  if (hasItem("lampe")){ if (!hasItem("helm")) R(4, 3.3, 8, 0.6, "#333"); R(7.2, 2.6, 1.6, 1.2, "#fff7a0"); }
+  R(4, 10, 8, 8, "#f4f4f4"); R(7.7, 10, 0.6, 8, "#d0d0d0"); R(9.5, 11.5, 1.5, 1, "#7b4fd6");
+  R(2, 10, 2, 7, "#f4f4f4"); R(12, 10, 2, 7, "#f4f4f4"); R(2, 17, 2, 1, L.skin); R(12, 17, 2, 1, L.skin);
+  if (hasItem("armband")) R(12, 16, 2, 0.8, "#ffd23a");
+  if (hasItem("notizbuch")) R(11.5, 18, 1.2, 2.4, "#2f5d3a");
+  R(4, 18, 3.8, 8, L.pants); R(8.2, 18, 3.8, 8, L.pants);
+  if (hasItem("stiefel")){ R(4, 24, 3.8, 2.5, "#3fae5a"); R(8.2, 24, 3.8, 2.5, "#3fae5a"); }
+  else if (hasItem("schuhe")){ R(4, 25, 3.8, 1.5, "#e0452b"); R(8.2, 25, 3.8, 1.5, "#e0452b"); }
+  if (hasItem("flossen")){ R(3, 26.5, 5, 1, "#2f7fd8"); R(8, 26.5, 5, 1, "#2f7fd8"); }
 }
 function menu(){
   hideObjBar();
   showModal(`<h2>Menü</h2>
-    <p class="small"><b>Steuerung iPad:</b> links tippen und ziehen = laufen, rechts wischen = umschauen, Blöcke und Geräte antippen, ⤒ = springen.<br><b>Computer:</b> WASD oder Pfeiltasten, Maus ziehen, klicken, Leertaste, E.</p>
+    <p class="small"><b>Steuerung iPad:</b> links tippen und ziehen = laufen, rechts wischen = umschauen, Blöcke und Geräte antippen, ⤒ = springen.<br><b>Im Wasser:</b> ⤒ gedrückt halten = nach oben schwimmen, loslassen = abtauchen. Achte auf die Luftanzeige.<br><b>Computer:</b> WASD oder Pfeiltasten, Maus ziehen, klicken, Leertaste, E.</p>
     <p class="small">Dein Zwischenstand wird auf diesem Gerät automatisch gespeichert. Wenn du das Level verlässt, kannst du es später mit demselben Namen weiterspielen – aber nur auf diesem iPad und in diesem Browser. Nur geschaffte Level bekommen einen Code.</p>
     <div class="actions"><button class="btn" onclick="toLevels()">Level verlassen</button><button class="btn green" onclick="closeModal()">Weiterspielen</button></div>`);
 }
@@ -657,7 +800,7 @@ function boot(){
   };
   $("bLogout").onclick = () => { $("screen-levels").classList.add("hidden"); $("screen-start").classList.remove("hidden"); $("startMsg").textContent = ""; };
   $("bBook").onclick = () => openBook(); $("bBook2").onclick = () => openBook(); $("bBookClose").onclick = closeBook;
-  $("bMenu").onclick = menu;
+  $("bMenu").onclick = menu; $("bChar").onclick = () => openCharacter(false);
   $("bRot").onclick = rotateObj; $("bPick").onclick = pickUpObj; $("bObjDone").onclick = hideObjBar;
   requestAnimationFrame(loop);
 }

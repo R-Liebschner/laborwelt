@@ -40,7 +40,7 @@ const TILE_NAMES = ["grass_top","grass_side","dirt","stone","sand","water","log_
   "leaves","planks","labfloor","slotfloor","station","station_done","labtop","cloud",
   "bench","shelf","screen","gauge","lamp","tank","crate","stativ",
   "coil","book","caul_side","caul_empty","caul_full","face","skin","coat",
-  "pants","hair","hair_side","enemy","enemy_face","marker","potion","particle"];
+  "pants","hair","hair_side","enemy","enemy_face","marker","potion","particle","zutat"];
 const T = {}; TILE_NAMES.forEach((n, i) => T[n] = i);
 let atlasCanvas = null;
 
@@ -90,13 +90,17 @@ function buildAtlas(theme, potionColor, enemyColor){
   noise(T.caul_side, "#3a3f46", 0.08); R(T.caul_side, 0, 0, 16, 2, "#59636e"); R(T.caul_side, 2, 13, 3, 3, "#222"); R(T.caul_side, 11, 13, 3, 3, "#222");
   for (const t of [T.caul_empty, T.caul_full]){ R(t, 0, 0, 16, 16, "#59636e"); R(t, 2, 2, 12, 12, "#22262b"); }
   for (let y = 3; y < 13; y++) for (let x = 3; x < 13; x++) P(T.caul_full, x, y, shade(potionColor, 0.8 + rnd() * 0.3));
-  // Spielfigur (Forscherin/Forscher im Laborkittel)
-  R(T.skin, 0, 0, 16, 16, "#e8b48e");
-  R(T.face, 0, 0, 16, 16, "#e8b48e"); R(T.face, 0, 0, 16, 4, "#5a3a22"); R(T.face, 3, 7, 3, 2, "#ffffff"); R(T.face, 10, 7, 3, 2, "#ffffff"); R(T.face, 4, 7, 2, 2, "#3b2a1a"); R(T.face, 11, 7, 2, 2, "#3b2a1a"); R(T.face, 6, 12, 4, 1, "#a0523a");
-  R(T.hair, 0, 0, 16, 16, "#5a3a22");
-  R(T.hair_side, 0, 0, 16, 16, "#e8b48e"); R(T.hair_side, 0, 0, 16, 5, "#5a3a22"); R(T.hair_side, 0, 0, 4, 10, "#5a3a22");
+  // Trankzutat (türkiser Block mit Blatt)
+  noise(T.zutat, "#2fb59a", 0.08); R(T.zutat, 0, 0, 16, 1, "#16705c"); R(T.zutat, 0, 15, 16, 1, "#16705c"); R(T.zutat, 0, 0, 1, 16, "#16705c"); R(T.zutat, 15, 0, 1, 16, "#16705c");
+  [[7,3],[6,4],[8,4],[5,5],[9,5],[5,6],[9,6],[5,7],[9,7],[6,8],[8,8],[7,9]].forEach(([x, y]) => R(T.zutat, x, y, 2, 1, "#c8ff7a")); R(T.zutat, 7, 4, 2, 6, "#8fe04a"); R(T.zutat, 7, 10, 2, 3, "#6b4a2b");
+  // Spielfigur (Forscherin/Forscher im Laborkittel), Farben aus dem Charakter-Editor
+  const LK = typeof playerLook === "function" ? playerLook() : { skin: "#e8b48e", hairColor: "#5a3a22", pants: "#2d3d6b" };
+  R(T.skin, 0, 0, 16, 16, LK.skin);
+  R(T.face, 0, 0, 16, 16, LK.skin); R(T.face, 0, 0, 16, 4, LK.hairColor); R(T.face, 3, 7, 3, 2, "#ffffff"); R(T.face, 10, 7, 3, 2, "#ffffff"); R(T.face, 4, 7, 2, 2, "#3b2a1a"); R(T.face, 11, 7, 2, 2, "#3b2a1a"); R(T.face, 6, 12, 4, 1, "#a0523a");
+  R(T.hair, 0, 0, 16, 16, LK.hairColor);
+  R(T.hair_side, 0, 0, 16, 16, LK.skin); R(T.hair_side, 0, 0, 16, 5, LK.hairColor); R(T.hair_side, 0, 0, 4, 10, LK.hairColor);
   noise(T.coat, "#f4f4f4", 0.03); R(T.coat, 7, 0, 2, 16, "#d0d0d0"); R(T.coat, 10, 4, 3, 2, "#7b4fd6");
-  noise(T.pants, "#2d3d6b", 0.06);
+  noise(T.pants, LK.pants, 0.06);
   // Gegner (Nebelwesen)
   noise(T.enemy, enemyColor, 0.18);
   noise(T.enemy_face, enemyColor, 0.18); R(T.enemy_face, 3, 4, 4, 4, "#fff"); R(T.enemy_face, 9, 4, 4, 4, "#fff"); R(T.enemy_face, 5, 6, 2, 2, "#111"); R(T.enemy_face, 9, 6, 2, 2, "#111");
