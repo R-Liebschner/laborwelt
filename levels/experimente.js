@@ -264,7 +264,12 @@ function expMessen(msg = ""){
   }
   if ($("eNext")) $("eNext").onclick = () => { closeModal(); expAuswerten(); };
 }
-function expRun(tk, step, txt, next){ runTask(Object.assign({}, tk), `Brau-Experiment · Schritt ${step} von 5: ${txt}`, next, null, true, null, { noStreak: true, failNext: next, failMsg: "Präge dir die Beispiellösung ein – es geht mit dem richtigen Ergebnis weiter." }); }
+function expTable(){ // deine Messwerte, damit du sie beim Auswerten vor dir hast
+  const e = G.exp, ex = e.ex, m = ex.mess;
+  return { head: [`${ex.varSym} in ${ex.varUnit}`].concat(ex.vars.map(v => ex.varFmt(v).split("= ")[1].replace(" " + ex.varUnit, ""))),
+    rows: [[`${m.sym} in ${m.unit}`].concat(ex.vars.map(v => Z.n(e.rows[v], m.dec)))] };
+}
+function expRun(tk, step, txt, next){ runTask(Object.assign({ table: expTable() }, tk), `Brau-Experiment · Schritt ${step} von 5: ${txt}`, next, null, true, null, { noStreak: true, failNext: next, failMsg: "Präge dir die Beispiellösung ein – es geht mit dem richtigen Ergebnis weiter." }); }
 function expAuswerten(){
   const e = G.exp, a = e.ex.auswert(e); e.res = a; e.stage = "auswert";
   expRun(a.task, 3, "Auswertung", expFehler);
