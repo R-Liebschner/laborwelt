@@ -141,6 +141,25 @@ function handleTap(cx, cy){
     const te = raySphere(ray.o, ray.d, [G.enemy.x, G.enemy.y, G.enemy.z], 1.9);
     if (te !== null && (!hit || te < hit.t)){ if (dist(G.enemy.x, G.enemy.z) < 14) (G.bossHp > 0 ? bossQuestion() : throwPotion()); else toast("Geh näher an " + derG("akk") + " heran."); return; }
   }
+  // Aufgaben- und Zutatenblöcke großzügig erkennen: Block oder schwebendes Fragezeichen nahe am Strahl, auch wenn ein Hügel davor liegt
+  if (G.sel === null){
+    let best = null, bd = 1.15;
+    G.stations.forEach(s => {
+      if (s.done || dist(s.x + 0.5, s.z + 0.5) > REACH + 3) return;
+      for (const yy of [s.y + 0.5, s.y + 1.2, s.y + 1.9]){
+        const v = [s.x + 0.5 - ray.o[0], yy - ray.o[1], s.z + 0.5 - ray.o[2]], t = v[0] * ray.d[0] + v[1] * ray.d[1] + v[2] * ray.d[2];
+        if (t <= 0) continue;
+        const dd = Math.hypot(v[0] - t * ray.d[0], v[1] - t * ray.d[1], v[2] - t * ray.d[2]);
+        if (dd < bd){ bd = dd; best = s; }
+      }
+    });
+    if (best){
+      hideObjBar();
+      if (dist(best.x + 0.5, best.z + 0.5) <= REACH) openAny(best);
+      else toast(`Geh näher an den ${best.kind === "bonus" ? "Expertenblock" : best.kind === "zutat" ? "Zutatenblock" : "Aufgabenblock"} heran (noch ${Math.round(dist(best.x + 0.5, best.z + 0.5) - REACH + 1)} m).`);
+      return;
+    }
+  }
   if (!hit) return;
   // Gerät aufstellen
   if (G.sel !== null){
@@ -171,7 +190,7 @@ function cauldronAct(){
   if (missing) toast(`Dir fehlen noch ${missing} Laborteil${missing > 1 ? "e" : ""}` + (zm ? ` und ${zm} Trankzutat${zm > 1 ? "en" : ""}.` : "."));
   else if (zm) toast(`Dir fehlen noch ${zm} Trankzutat${zm > 1 ? "en" : ""}.<br>Einige liegen unten im See – tauch hin!`, 3500);
   else if (G.inv.length) toast(`Richte zuerst dein Labor ein: Stelle noch ${G.inv.length} Teil${G.inv.length > 1 ? "e" : ""} aus deiner Leiste auf.`, 3200);
-  else if (!G.potion && !G.potionUsed) openBrew();
+  else if (!G.potion && !G.potionUsed) (typeof openExperiment === "function" && EXPERIMENTE[G.level.id] ? openExperiment() : openBrew());
   else if (expertReady()) brewExpert();
   else if (!G.expert) toast(`Für den Expertentrank brauchst du ${BONUS_NEED} Expertenzutaten (du hast ${G.bonus}).<br>${STREAK_NEED} richtige Antworten in Folge lassen einen goldenen Expertenblock erscheinen.`, 4200);
 }
@@ -187,11 +206,12 @@ function updateInteraction(){
   const p = G.p, b = $("bAct");
   let act = null;
   const st = nearest();
-  if (st && st.d < 3.5 && Math.abs(p.y - st.s.y) < 2.5) act = { label: st.s.kind === "bonus" ? "Expertenaufgabe" : st.s.kind === "zutat" ? "Zutat sammeln" : "Aufgabe lösen", fn: () => openAny(st.s) };
+  if (st && st.d < 3.5 && Math.abs(p.y - st.s.y) < (st.s.uw ? 5 : 2.5)) act = { label: st.s.kind === "bonus" ? "Expertenaufgabe" : st.s.kind === "zutat" ? "Zutat sammeln" : "Aufgabe lösen", fn: () => openAny(st.s) };
   const dc = Math.hypot(CX + 0.5 - p.x, CZ + 0.5 - p.z);
   if (!act && dc < 3 && Math.abs(p.y - LH - 1) < 1 && G.sel === null && ((!G.potionUsed && !G.potion) || expertReady())) act = { label: expertReady() && (G.potion || G.potionUsed) ? "Expertentrank brauen" : brewReady() ? "Trank brauen" : "Braukessel", fn: cauldronAct };
   if (!act && G.potion && G.enemy.active){ const de = Math.hypot(G.enemy.x - p.x, G.enemy.z - p.z); if (de < 12) act = G.bossHp > 0 ? { label: "Angreifen: Frage!", fn: bossQuestion } : { label: "Trank werfen!", fn: throwPotion }; }
-  if (act){ b.textContent = act.label; b.onclick = () => { if (!G.paused) act.fn(); }; b.classList.remove("hidden"); } else b.classList.add("hidden");
+  G.actFn = act ? act.fn : null; // Knopf-Handler wird nur einmal gesetzt (boot), Text nur bei Änderung – sonst verschluckt Safari Klicks
+  if (act){ if (b.textContent !== act.label) b.textContent = act.label; b.classList.remove("hidden"); } else b.classList.add("hidden");
   // Wegweiser
   let tx, tz, txt;
   if (expertReady() && G.potionUsed){ tx = CX + 0.5; tz = CZ + 0.5; txt = `Expertentrank brauen · ${Math.round(dc)} m`; }
@@ -607,7 +627,8 @@ function runTask(tk, tag, onSuccess, reward, isBrew, onRetry, opts = {}){
       ${solutionHTML(tk)}
       <p class="small">${opts.failMsg || "Lies die Beispiellösung genau. Danach bekommst du eine neue Frage zum gleichen Thema."}${hadStreak && !opts.noStreak ? " Deine Serie beginnt von vorn." : ""}</p>`;
     act.innerHTML = "";
-    if (onRetry){
+    if (opts.failNext) btn("Weiter", "green", () => { closeModal(); setTimeout(opts.failNext, 0); }).id = "bNewQ";
+    else if (onRetry){
       btn(isBrew ? "Brauen unterbrechen" : "Später", "", () => closeModal());
       btn("Neue Frage", "blue", () => { closeModal(); setTimeout(onRetry, 0); }).id = "bNewQ";
     } else btn("OK", "green", () => closeModal()).id = "bNewQ";
@@ -801,6 +822,8 @@ function boot(){
   $("bLogout").onclick = () => { $("screen-levels").classList.add("hidden"); $("screen-start").classList.remove("hidden"); $("startMsg").textContent = ""; };
   $("bBook").onclick = () => openBook(); $("bBook2").onclick = () => openBook(); $("bBookClose").onclick = closeBook;
   $("bMenu").onclick = menu; $("bChar").onclick = () => openCharacter(false);
+  const act = () => { if (G && !G.paused && G.actFn) G.actFn(); };
+  $("bAct").addEventListener("touchend", e => { e.preventDefault(); act(); }); $("bAct").addEventListener("click", act);
   $("bRot").onclick = rotateObj; $("bPick").onclick = pickUpObj; $("bObjDone").onclick = hideObjBar;
   requestAnimationFrame(loop);
 }
