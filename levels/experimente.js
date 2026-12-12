@@ -198,18 +198,21 @@ function expIcon(tile){ const u = atlasCanvas.toDataURL(), s = 34; return `backg
 function expAufbau(){
   G.exp.stage = "aufbau";
   const e = G.exp, ex = e.ex, sel = new Set();
-  const names = [...new Set(G.level.tasks.map(t => t.part.name))];
-  const tileOf = n => G.level.tasks.find(t => t.part.name === n).part.tile;
+  const alt = typeof altGeraet === "function" ? altGeraet() : null, altDa = alt && altGeholt(); // Gerät aus einem früheren Level (ab Level 8)
+  const names = [...new Set(G.level.tasks.map(t => t.part.name))].concat(altDa ? [alt.name] : []);
+  const tileOf = n => alt && n === alt.name ? altTile(alt) : G.level.tasks.find(t => t.part.name === n).part.tile;
+  const needed = ex.needed.concat(alt ? [alt.name] : []);
   showModal(`${expTag(1, "Aufbau")}<h2>${esc(ex.title)}</h2><p class="q" style="font-weight:400">${esc(ex.ziel)}</p>
-    <p><b>Wähle aus deinem Labor die Geräte aus, die du für dieses Experiment brauchst.</b></p>
+    <p><b>Wähle aus deinem Labor die Geräte aus, die du für dieses Experiment brauchst.</b>${alt ? (altDa ? ` Dabei ist auch dein Gerät aus Level ${alt.lv}.` : " Tipp: Ein Gerät, das du brauchst, stammt aus einem früheren Level.") : ""}</p>
     <div class="devs">${names.map(n => `<button class="dev" data-n="${esc(n)}"><span class="ico" style="${expIcon(tileOf(n))}"></span>${esc(n)}</button>`).join("")}</div>
     <div id="eFb"></div><div class="actions"><button class="btn" onclick="closeModal()">Später</button><button class="btn blue" id="eChk">Aufbauen</button></div>`);
   document.querySelectorAll(".dev").forEach(b => b.onclick = () => { const n = b.dataset.n; sel.has(n) ? sel.delete(n) : sel.add(n); b.classList.toggle("sel", sel.has(n)); });
   $("eChk").onclick = () => {
-    const miss = ex.needed.filter(n => !sel.has(n)), wrong = ex.wrong.filter(n => sel.has(n));
+    const miss = needed.filter(n => !sel.has(n)), wrong = ex.wrong.filter(n => sel.has(n));
     if (!miss.length && !wrong.length){ expMessen(); return; }
     G.mistakes++;
-    $("eFb").innerHTML = `<div class="fb bad"><b>So funktioniert der Aufbau noch nicht.</b><ul>${miss.map(n => `<li>Es fehlt noch ein Gerät. ${esc(ex.why[n])}</li>`).join("")}${wrong.map(n => `<li>${esc(n)} brauchst du für dieses Experiment nicht.</li>`).join("")}</ul></div>`;
+    const why = n => alt && n === alt.name ? alt.why + (altDa ? "" : " Dieses Gerät hast du in einem früheren Level bekommen. Es steht oben auf einer Etage deines Labors – hol es über die Treppe außen. Stell dich davor und drück den grünen Knopf „Mitnehmen“.") : ex.why[n];
+    $("eFb").innerHTML = `<div class="fb bad"><b>So funktioniert der Aufbau noch nicht.</b><ul>${miss.map(n => `<li>Es fehlt noch ein Gerät. ${esc(why(n))}</li>`).join("")}${wrong.map(n => `<li>${esc(n)} brauchst du für dieses Experiment nicht.</li>`).join("")}</ul></div>`;
   };
 }
 // Messgeräte zeichnen: Thermometer und Lineal als vergrößerter Skalenausschnitt, sonst Digitalanzeige

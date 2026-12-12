@@ -122,7 +122,7 @@ function genWorld(level, floors = []){
       used.add(sl[0] + "," + sl[1]);
       items.push({ task, dx: sl[0], dz: sl[1], rot: Math.abs(sl[0]) > Math.abs(sl[1]) ? (sl[0] > 0 ? 3 : 1) : (sl[1] > 0 ? 2 : 0) });
     });
-    items.forEach(o => { const x = CX + o.dx, z = CZ + o.dz; decor.push({ tile: f.tiles[o.task], x, z, rot: o.rot, y: fy + 1 }); setB(x, fy + 1, z, B.DECOR); setB(x, fy + 2, z, B.DECOR); });
+    items.forEach(o => { const x = CX + o.dx, z = CZ + o.dz; decor.push({ tile: f.tiles[o.task], task: o.task, lv: f.id, x, z, rot: o.rot, y: fy + 1 }); setB(x, fy + 1, z, B.DECOR); setB(x, fy + 2, z, B.DECOR); });
     setB(CX, fy + 1, CZ, B.LOG); // Sockel mit dem Trank dieses Levels
     decor.push({ trophy: true, color: f.color, x: CX, z: CZ, y: fy + 1, lv: f.id });
   });
